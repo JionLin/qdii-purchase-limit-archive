@@ -1,0 +1,5 @@
+as_of_date,fund_code,fund_name,申购状态,日累计限定金额,limit_amount,is_open,meets_threshold_50,agency_limit_amount,agency_paused,direct_limit,source_channel,fetched_at,index_type
+2026-12-01,096001,大成标普500等权重指数A,限额申购 ✓公告直核,代销 50元 直销 500元 10×,50,True,True,50,False,500,安鑫乐,2026-12-01T20:15:00+08:00,S&P500 Equal Weight
+2026-12-01,019172,摩根纳斯达克100指数(QDII)人民币A,限额申购,1万元,10000,True,True,10000,False,,安鑫乐,2026-12-01T20:15:00+08:00,Nasdaq-100
+2026-12-01,017641,易方达标普500指数A,限额申购,代销暂停 直销 200元,,False,False,,True,200,安鑫乐,2026-12-01T20:15:00+08:00,S&P500
+2026-12-01,000834,大成纳斯达克100指数A,暂停申购 ✓公告直核,—,,False,False,,False,,安鑫乐,2026-12-01T20:15:00+08:00,Nasdaq-100

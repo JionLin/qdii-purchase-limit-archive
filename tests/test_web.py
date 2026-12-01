@@ -189,6 +189,14 @@ def test_history_requires_single_channel(seeded_archive: LimitArchive) -> None:
     assert days["2026-12-01"]["open_meets_threshold"] == 1
     assert days["2026-11-28"]["open_meets_threshold"] == 1
     assert all(item["source_channel"] == SOURCE_CHANNEL_EM for item in history["days"])
+    assert "items" in history
+    assert {item["as_of_date"] for item in history["items"]} == {
+        "2026-11-28",
+        "2026-12-01",
+    }
+    assert all(item["source_channel"] == SOURCE_CHANNEL_EM for item in history["items"])
+    assert all(item["meets_threshold_50"] for item in history["items"])
+    assert all(item["is_open"] for item in history["items"])
 
     with pytest.raises(ValueError):
         build_history_payload(
@@ -197,6 +205,68 @@ def test_history_requires_single_channel(seeded_archive: LimitArchive) -> None:
             date_to="2026-12-01",
             source_channel="",
         )
+
+
+def test_history_items_mode_all_and_empty_states(seeded_archive: LimitArchive) -> None:
+    threshold = build_history_payload(
+        seeded_archive,
+        date_from="2026-12-01",
+        date_to="2026-12-01",
+        source_channel=SOURCE_CHANNEL_AXL,
+        mode="threshold",
+    )
+    assert len(threshold["days"]) == 1
+    assert threshold["days"][0]["archived_rows"] == 2
+    assert threshold["days"][0]["open_meets_threshold"] == 1
+    assert {item["fund_code"] for item in threshold["items"]} == {"019172"}
+    assert threshold["empty_kind"] is None
+
+    all_rows = build_history_payload(
+        seeded_archive,
+        date_from="2026-12-01",
+        date_to="2026-12-01",
+        source_channel=SOURCE_CHANNEL_AXL,
+        mode="all",
+    )
+    assert {item["fund_code"] for item in all_rows["items"]} == {"012414", "019172"}
+
+    no_archive = build_history_payload(
+        seeded_archive,
+        date_from="2020-01-01",
+        date_to="2020-01-31",
+        source_channel=SOURCE_CHANNEL_EM,
+    )
+    assert no_archive["days"] == []
+    assert no_archive["items"] == []
+    assert no_archive["empty_kind"] == "no_archive"
+
+    # Seed a day with archive but zero qualifying rows.
+    seeded_archive.upsert_day_channel(
+        [
+            _row(
+                day="2026-10-01",
+                code="012414",
+                channel=SOURCE_CHANNEL_AXL,
+                status="代销暂停",
+                limit="不限",
+                name="国泰纳斯达克100",
+            )
+        ],
+        as_of_date="2026-10-01",
+        source_channel=SOURCE_CHANNEL_AXL,
+    )
+    no_qualify = build_history_payload(
+        seeded_archive,
+        date_from="2026-10-01",
+        date_to="2026-10-01",
+        source_channel=SOURCE_CHANNEL_AXL,
+        mode="threshold",
+    )
+    assert len(no_qualify["days"]) == 1
+    assert no_qualify["days"][0]["archived_rows"] == 1
+    assert no_qualify["days"][0]["open_meets_threshold"] == 0
+    assert no_qualify["items"] == []
+    assert no_qualify["empty_kind"] == "no_qualifying"
 
 
 def test_search_filters_by_code_or_name(seeded_archive: LimitArchive) -> None:
@@ -260,13 +330,31 @@ def test_day_api_channel_isolation_and_default_mode(seeded_archive: LimitArchive
         },
     )
     assert history.status_code == 200
-    assert all(day["source_channel"] == "东财" for day in history.json()["days"])
+    history_body = history.json()
+    assert all(day["source_channel"] == "东财" for day in history_body["days"])
+    assert "items" in history_body
+    assert history_body["item_count"] == len(history_body["items"])
+    assert all(item["source_channel"] == "东财" for item in history_body["items"])
+    assert all("fund_code" in item and "as_of_date" in item for item in history_body["items"])
 
     missing_channel = client.get(
         "/api/history",
         params={"date_from": "2026-11-01", "date_to": "2026-12-01"},
     )
     assert missing_channel.status_code == 422
+
+
+def test_history_default_range_helpers_avoid_utc_shift() -> None:
+    """前端不得用 toISOString().slice(0,10) 推算上海日历日。"""
+    app_js = (Path(__file__).resolve().parents[1] / "static" / "app.js").read_text(
+        encoding="utf-8"
+    )
+    assert "toISOString().slice(0, 10)" not in app_js
+    assert "toISOString().slice(0,10)" not in app_js
+    assert "Asia/Shanghai" in app_js or "formatShanghaiDate" in app_js
+    assert "archive_range" in app_js or "全部已归档" in (
+        Path(__file__).resolve().parents[1] / "static" / "index.html"
+    ).read_text(encoding="utf-8")
 
 
 def test_watchlist_local_override_api(tmp_path: Path) -> None:

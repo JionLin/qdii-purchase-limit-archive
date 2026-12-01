@@ -46,6 +46,8 @@ uvicorn qdii_limit.web:app --host 127.0.0.1 --port 18766
 
 页面读写与 CLI **同一归档目录**（`data/daily_limits.csv` / `data/daily_limits.sqlite3`），渠道切换为「东财 / 安鑫乐」页签，**不会**混算两渠道合计。CLI 语义不变，命令仍可照常使用。
 
+日常路径：页签 → 摘要卡片 → 当日表 → **历史达标明细表**（基金×日期；上方保留每日摘要，点击某日筛选明细而不只改业务日）。默认历史区间为该渠道**全部已归档**范围，并提供「近 30 / 90 日 / 全部已归档」；默认仅达标，可展开全部历史行。抓取东财 / 导入 CSV / 编辑监视清单收纳在折叠的「维护」区。
+
 监视清单：页面「保存本地覆盖」写入 **`data/watchlist.local.yaml`（gitignore）**，优先于已提交的 `config/watchlist.yaml`；删除本地覆盖文件即回退默认 57 码。请勿随手改仓库内的 `config/watchlist.yaml`，除非有意提交清单变更。
 
 ## 命令
@@ -70,8 +72,11 @@ python -m qdii_limit import-anxinle path/to/target_funds_filter.csv --only-watch
 ```
 
 - 若 CSV 已有 `source_channel`，导入入口仍按安鑫乐语义落库为「安鑫乐」。
-- 支持已归一化字段，或代销/直销分列（`agency_status` / `agency_limit` / `direct_*`）。
-- `--only-watchlist` 只保留默认 57 码。
+- **优先采用官方计算列**（若存在）：`limit_amount` / `is_open` / `meets_threshold_50` / `agency_limit_amount` / `agency_paused`。
+- 亦支持公告原文：`限额申购` 视为可申购（除非「代销暂停」）；限额文案如 `代销 50元 直销 500元 10×` / `1万元` / `代销暂停 直销 200元` 按**代销**主口径解析。
+- 兼容合成样例字段，或代销/直销分列（`agency_status` / `agency_limit` / `direct_*`）。
+- 若写入行数 > 0 但达标数为 0，导入结束会打印明确警告。
+- `--only-watchlist` 只保留默认 57 码。同日同渠道覆盖不会改动「东财」行。
 
 ### 3. 查询「开放且限额达标」
 

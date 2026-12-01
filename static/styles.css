@@ -28,7 +28,7 @@ body {
 }
 
 .page {
-  width: min(1180px, calc(100% - 2rem));
+  width: min(1280px, calc(100% - 2rem));
   margin: 0 auto;
   padding: 2rem 0 3rem;
 }
@@ -73,7 +73,8 @@ h2 {
 .watchlist-panel,
 .history-panel,
 .actions,
-.summary-cards .card {
+.summary-cards .card,
+.maintain-panel {
   background: var(--panel);
   border: 1px solid var(--line);
   backdrop-filter: blur(8px);
@@ -106,13 +107,24 @@ h2 {
   margin-bottom: 1rem;
 }
 
-.tab {
+.tab,
+button,
+.ghost {
   border: 1px solid var(--line);
   background: rgba(0, 0, 0, 0.22);
   color: var(--ink);
   padding: 0.45rem 1rem;
   font: inherit;
   cursor: pointer;
+}
+
+.tab:focus-visible,
+button:focus-visible,
+.ghost:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgba(212, 160, 23, 0.75);
+  outline-offset: 2px;
 }
 
 .tab.active {
@@ -130,7 +142,7 @@ h2 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.75rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0.5rem;
 }
 
 .card {
@@ -153,7 +165,8 @@ h2 {
   font-size: 0.78rem;
 }
 
-.card-ok .card-value {
+.card-ok .card-value,
+.row-ok td:first-child {
   color: var(--down);
 }
 
@@ -163,6 +176,11 @@ h2 {
 
 .card-muted .card-value {
   color: var(--muted);
+}
+
+.coverage-hint {
+  margin: 0 0 0.85rem;
+  color: var(--accent);
 }
 
 .actions {
@@ -175,18 +193,14 @@ h2 {
 
 .action-block button,
 .watchlist-actions button,
-.history-controls button {
-  border: 1px solid var(--line);
+.history-controls button:not(.ghost) {
   background: rgba(212, 160, 23, 0.16);
-  color: var(--ink);
-  padding: 0.45rem 0.9rem;
-  font: inherit;
-  cursor: pointer;
 }
 
 .action-block button:hover,
 .watchlist-actions button:hover,
-.history-controls button:hover {
+.history-controls button:hover,
+.ghost:hover {
   background: rgba(212, 160, 23, 0.28);
 }
 
@@ -231,11 +245,12 @@ h2 {
 .search input,
 .watchlist-edit textarea,
 .file-label input {
-  border: 1px solid var(--line);
-  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(212, 160, 23, 0.28);
+  background: rgba(0, 0, 0, 0.35);
   color: var(--ink);
   padding: 0.55rem 0.7rem;
   font: inherit;
+  color-scheme: dark;
 }
 
 .search input {
@@ -255,11 +270,24 @@ h2 {
   font-size: 0.85rem;
 }
 
+.loading-hint {
+  color: var(--accent);
+}
+
 .table-wrap {
   overflow: auto;
   border: 1px solid var(--line);
   background: rgba(8, 16, 13, 0.55);
   margin-bottom: 1.25rem;
+}
+
+.sticky-table {
+  max-height: min(60vh, 640px);
+}
+
+.history-detail-wrap {
+  max-height: min(55vh, 560px);
+  margin-bottom: 0;
 }
 
 table {
@@ -278,6 +306,7 @@ td {
 th {
   position: sticky;
   top: 0;
+  z-index: 1;
   text-align: left;
   background: #13241d;
   color: var(--muted);
@@ -300,6 +329,32 @@ tr:hover td {
   background: rgba(255, 255, 255, 0.03);
 }
 
+.row-ok td {
+  box-shadow: inset 3px 0 0 var(--down);
+}
+
+.row-warn td {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.row-paused td {
+  color: var(--muted);
+  box-shadow: inset 3px 0 0 rgba(155, 181, 168, 0.55);
+}
+
+.row-selected td {
+  background: rgba(212, 160, 23, 0.08);
+}
+
+.tag-paused {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid rgba(155, 181, 168, 0.35);
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
 .empty {
   text-align: center;
   color: var(--muted);
@@ -320,28 +375,89 @@ tr:hover td {
   margin: 0.75rem 0;
 }
 
-.history-list {
+.history-shortcuts {
   display: flex;
   flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.history-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 0.5rem;
+  margin-bottom: 0.75rem;
 }
 
 .history-day {
+  display: grid;
+  gap: 0.2rem;
+  text-align: left;
   border: 1px solid var(--line);
   background: rgba(0, 0, 0, 0.22);
   color: var(--ink);
-  padding: 0.45rem 0.7rem;
+  padding: 0.55rem 0.7rem;
   font: inherit;
   cursor: pointer;
 }
 
-.history-day:hover {
-  border-color: rgba(212, 160, 23, 0.45);
+.history-day:hover,
+.history-day.selected {
+  border-color: rgba(212, 160, 23, 0.55);
+  background: rgba(212, 160, 23, 0.12);
 }
 
-.history-day strong {
+.history-day .day-date {
+  font-variant-numeric: tabular-nums;
+}
+
+.history-day .day-meta {
   color: var(--accent);
-  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.history-day .day-hint {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.maintain-panel {
+  padding: 0.5rem 1rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.maintain-panel > summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-family: var(--font-display);
+  padding: 0.55rem 0;
+  list-style: none;
+}
+
+.maintain-panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+.maintain-body {
+  margin-top: 0.5rem;
+}
+
+.watchlist-preview {
+  margin-top: 0.6rem;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.18);
+  padding: 0.5rem 0.75rem;
+}
+
+.watchlist-names {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 0.25rem 0.75rem;
+  font-size: 0.85rem;
 }
 
 .watchlist-edit {

@@ -8,6 +8,16 @@
     sortKey: "fund_code",
     sortDir: "asc",
     today: "",
+    archiveRanges: {
+      东财: { date_min: null, date_max: null },
+      安鑫乐: { date_min: null, date_max: null },
+    },
+    historyMode: "threshold",
+    historyItems: [],
+    historyDays: [],
+    historySelectedDate: "",
+    historyEmptyKind: null,
+    searchTimer: null,
   };
 
   const els = {
@@ -18,10 +28,13 @@
     cardOpenLow: document.getElementById("cardOpenLow"),
     cardClosed: document.getElementById("cardClosed"),
     cardWatchArchive: document.getElementById("cardWatchArchive"),
+    coverageHint: document.getElementById("coverageHint"),
     dateInput: document.getElementById("dateInput"),
     searchInput: document.getElementById("searchInput"),
     showAllToggle: document.getElementById("showAllToggle"),
     itemCount: document.getElementById("itemCount"),
+    dayLoading: document.getElementById("dayLoading"),
+    dayTableHead: document.getElementById("dayTableHead"),
     tableBody: document.getElementById("tableBody"),
     fetchEmBtn: document.getElementById("fetchEmBtn"),
     fetchStatus: document.getElementById("fetchStatus"),
@@ -31,14 +44,38 @@
     historyFrom: document.getElementById("historyFrom"),
     historyTo: document.getElementById("historyTo"),
     historyLoadBtn: document.getElementById("historyLoadBtn"),
+    historyExportBtn: document.getElementById("historyExportBtn"),
     historyChannelHint: document.getElementById("historyChannelHint"),
-    historyList: document.getElementById("historyList"),
+    historyLoading: document.getElementById("historyLoading"),
+    historySummary: document.getElementById("historySummary"),
+    historyTableHead: document.getElementById("historyTableHead"),
+    historyTableBody: document.getElementById("historyTableBody"),
+    historyShowAllToggle: document.getElementById("historyShowAllToggle"),
+    historyDetailWrap: document.getElementById("historyDetailWrap"),
     watchlistInput: document.getElementById("watchlistInput"),
+    watchlistPreview: document.getElementById("watchlistPreview"),
     watchlistSaveBtn: document.getElementById("watchlistSaveBtn"),
     watchlistStatus: document.getElementById("watchlistStatus"),
     tabs: Array.from(document.querySelectorAll(".tab[data-channel]")),
-    headers: Array.from(document.querySelectorAll("#limitTable th[data-key]")),
+    rangeButtons: Array.from(document.querySelectorAll("[data-range]")),
   };
+
+  function formatShanghaiDate(date) {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+    const lookup = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    return `${lookup.year}-${lookup.month}-${lookup.day}`;
+  }
+
+  function addShanghaiDays(isoDate, deltaDays) {
+    const base = new Date(`${isoDate}T12:00:00+08:00`);
+    base.setUTCDate(base.getUTCDate() + deltaDays);
+    return formatShanghaiDate(base);
+  }
 
   function formatDateTime(value) {
     if (!value) {
@@ -51,15 +88,76 @@
     return d.toLocaleString("zh-CN", { hour12: false, timeZone: "Asia/Shanghai" });
   }
 
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
   function syncTabs() {
     els.tabs.forEach((tab) => {
       tab.classList.toggle("active", tab.dataset.channel === state.channel);
     });
     els.historyChannelHint.textContent = `当前渠道：${state.channel}`;
+    rebuildDayTableHead();
+    rebuildHistoryTableHead();
+  }
+
+  function isAnxinle() {
+    return state.channel === "安鑫乐";
+  }
+
+  function rebuildDayTableHead() {
+    const axl = isAnxinle();
+    els.dayTableHead.innerHTML = `
+      <tr>
+        <th data-key="fund_code">代码</th>
+        <th data-key="fund_name">名称</th>
+        <th data-key="index_type">指数类型</th>
+        <th data-key="status_raw">申购状态</th>
+        <th data-key="limit_display">日累计限额</th>
+        ${axl ? '<th data-key="agency_limit">代销限额</th><th data-key="direct_limit">直销限额</th>' : ""}
+        <th data-key="fetched_at">抓取时间</th>
+      </tr>`;
+    bindDaySortHeaders();
+    syncSortHeaders();
+  }
+
+  function rebuildHistoryTableHead() {
+    const axl = isAnxinle();
+    els.historyTableHead.innerHTML = `
+      <tr>
+        <th>日期</th>
+        <th>代码</th>
+        <th>名称</th>
+        <th>指数类型</th>
+        <th>申购状态</th>
+        <th>日累计限额</th>
+        ${axl ? "<th>代销限额</th><th>直销限额</th>" : ""}
+        <th>抓取时间</th>
+      </tr>`;
+  }
+
+  function bindDaySortHeaders() {
+    Array.from(els.dayTableHead.querySelectorAll("th[data-key]")).forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.key;
+        if (state.sortKey === key) {
+          state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+        } else {
+          state.sortKey = key;
+          state.sortDir = "asc";
+        }
+        syncSortHeaders();
+        renderTable();
+      });
+    });
   }
 
   function syncSortHeaders() {
-    els.headers.forEach((th) => {
+    Array.from(els.dayTableHead.querySelectorAll("th[data-key]")).forEach((th) => {
       th.classList.remove("sorted-asc", "sorted-desc");
       if (th.dataset.key === state.sortKey) {
         th.classList.add(state.sortDir === "asc" ? "sorted-asc" : "sorted-desc");
@@ -91,28 +189,59 @@
     return rows;
   }
 
+  function rowClass(item) {
+    if (item.agency_paused || item.row_kind === "paused") {
+      return "row-paused";
+    }
+    if (item.row_kind === "qualifying" || item.meets_threshold_50) {
+      return "row-ok";
+    }
+    return "row-warn";
+  }
+
+  function statusLabel(item) {
+    return item.status_display || item.status_raw || "—";
+  }
+
+  function dayColspan() {
+    return isAnxinle() ? 8 : 6;
+  }
+
+  function historyColspan() {
+    return isAnxinle() ? 9 : 7;
+  }
+
   function renderTable() {
     const rows = sortedItems();
     const modeLabel = state.mode === "all" ? "完整日档" : "仅达标";
     els.itemCount.textContent = `${state.channel} · ${modeLabel} · ${rows.length} 只`;
     if (!rows.length) {
-      els.tableBody.innerHTML =
-        '<tr><td colspan="7" class="empty">当日该渠道无匹配数据。可抓取东财或导入安鑫乐，或切换日期/展开完整日档。</td></tr>';
+      els.tableBody.innerHTML = `<tr><td colspan="${dayColspan()}" class="empty">当日该渠道无匹配数据。可在「维护」中抓取东财或导入安鑫乐，或切换日期/展开完整日档。</td></tr>`;
       return;
     }
+    const axl = isAnxinle();
     els.tableBody.innerHTML = rows
-      .map(
-        (item) => `
-      <tr>
-        <td>${item.fund_code || "—"}</td>
-        <td>${item.fund_name || "—"}</td>
-        <td>${item.index_type || "—"}</td>
-        <td>${item.status_raw || "—"}</td>
-        <td>${item.limit_display || "—"}</td>
-        <td>${item.source_channel || "—"}</td>
-        <td>${formatDateTime(item.fetched_at)}</td>
-      </tr>`
-      )
+      .map((item) => {
+        const agencyPausedMark = item.agency_paused
+          ? '<span class="tag-paused">代销暂停</span>'
+          : "";
+        return `
+      <tr class="${rowClass(item)}">
+        <td>${escapeHtml(item.fund_code || "—")}</td>
+        <td>${escapeHtml(item.fund_name || "—")}</td>
+        <td>${escapeHtml(item.index_type || "—")}</td>
+        <td>${escapeHtml(statusLabel(item))} ${agencyPausedMark}</td>
+        <td>${escapeHtml(item.limit_display || "—")}</td>
+        ${
+          axl
+            ? `<td>${escapeHtml(item.agency_limit_display || "—")}</td><td>${escapeHtml(
+                item.direct_limit_display || "—"
+              )}</td>`
+            : ""
+        }
+        <td>${escapeHtml(formatDateTime(item.fetched_at))}</td>
+      </tr>`;
+      })
       .join("");
   }
 
@@ -128,6 +257,16 @@
     els.cardOpenLow.textContent = String(summary.open_below_threshold ?? 0);
     els.cardClosed.textContent = String(summary.paused_or_closed ?? 0);
     els.cardWatchArchive.textContent = `${summary.watchlist_size ?? 0} / ${summary.archived_rows ?? 0}`;
+    if (summary.coverage_hint) {
+      els.coverageHint.hidden = false;
+      els.coverageHint.textContent = summary.coverage_hint;
+    } else {
+      els.coverageHint.hidden = true;
+      els.coverageHint.textContent = "";
+    }
+    if (payload.archive_range) {
+      state.archiveRanges[state.channel] = payload.archive_range;
+    }
     state.items = Array.isArray(payload.items) ? payload.items : [];
     renderTable();
   }
@@ -141,6 +280,7 @@
     if (state.asOfDate) {
       params.set("as_of_date", state.asOfDate);
     }
+    els.dayLoading.hidden = false;
     try {
       const response = await fetch(`/api/day?${params.toString()}`);
       if (!response.ok) {
@@ -149,65 +289,248 @@
       const payload = await response.json();
       renderSummary(payload);
     } catch (err) {
-      els.tableBody.innerHTML = `<tr><td colspan="7" class="empty">加载失败：${err.message}</td></tr>`;
+      els.tableBody.innerHTML = `<tr><td colspan="${dayColspan()}" class="empty">加载失败：${escapeHtml(
+        err.message
+      )}</td></tr>`;
+    } finally {
+      els.dayLoading.hidden = true;
     }
   }
 
+  function currentArchiveRange() {
+    return state.archiveRanges[state.channel] || { date_min: null, date_max: null };
+  }
+
+  function applyHistoryRange(kind) {
+    const range = currentArchiveRange();
+    const end = range.date_max || state.today || state.asOfDate;
+    if (!end) {
+      return;
+    }
+    if (kind === "all") {
+      els.historyFrom.value = range.date_min || end;
+      els.historyTo.value = range.date_max || end;
+      return;
+    }
+    const days = kind === "90" ? 90 : 30;
+    const startCandidate = addShanghaiDays(end, -days);
+    const min = range.date_min;
+    els.historyTo.value = end;
+    els.historyFrom.value = min && startCandidate < min ? min : startCandidate;
+  }
+
   function defaultHistoryRange() {
+    const range = currentArchiveRange();
+    if (range.date_min && range.date_max) {
+      els.historyFrom.value = range.date_min;
+      els.historyTo.value = range.date_max;
+      return;
+    }
     const end = state.today || state.asOfDate;
     if (!end) {
       return;
     }
-    const endDate = new Date(`${end}T00:00:00+08:00`);
-    const startDate = new Date(endDate);
-    startDate.setDate(startDate.getDate() - 30);
-    const toIso = (d) => d.toISOString().slice(0, 10);
     els.historyTo.value = end;
-    els.historyFrom.value = toIso(startDate);
+    els.historyFrom.value = addShanghaiDays(end, -30);
+  }
+
+  function visibleHistoryItems() {
+    if (!state.historySelectedDate) {
+      return state.historyItems;
+    }
+    return state.historyItems.filter((item) => item.as_of_date === state.historySelectedDate);
+  }
+
+  function renderHistorySummary() {
+    const days = state.historyDays;
+    if (!days.length) {
+      els.historySummary.innerHTML = "";
+      return;
+    }
+    els.historySummary.innerHTML = days
+      .map((day) => {
+        const selected =
+          day.as_of_date === state.historySelectedDate ? "history-day selected" : "history-day";
+        const hint = day.coverage_hint
+          ? `<span class="day-hint">${escapeHtml(day.coverage_hint)}</span>`
+          : "";
+        return `
+        <button type="button" class="${selected}" data-date="${escapeHtml(day.as_of_date)}">
+          <span class="day-date">${escapeHtml(day.as_of_date)}</span>
+          <span class="day-meta">达标 ${day.open_meets_threshold} / 归档 ${day.archived_rows}</span>
+          ${hint}
+        </button>`;
+      })
+      .join("");
+    Array.from(els.historySummary.querySelectorAll(".history-day")).forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const date = btn.dataset.date;
+        state.historySelectedDate =
+          state.historySelectedDate === date ? "" : date;
+        renderHistorySummary();
+        renderHistoryTable();
+        if (state.historySelectedDate) {
+          els.historyDetailWrap.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+    });
+  }
+
+  function renderHistoryTable() {
+    const rows = visibleHistoryItems();
+    const axl = isAnxinle();
+    if (!state.historyDays.length) {
+      const message =
+        state.historyEmptyKind === "no_archive"
+          ? `${state.channel} 在该区间无归档`
+          : "请选择起止日期后查询";
+      els.historyTableBody.innerHTML = `<tr><td colspan="${historyColspan()}" class="empty">${escapeHtml(
+        message
+      )}</td></tr>`;
+      return;
+    }
+    if (!rows.length) {
+      const message =
+        state.historyEmptyKind === "no_qualifying" || state.historyMode === "threshold"
+          ? state.historySelectedDate
+            ? `${state.historySelectedDate} 有归档但无达标行（可展开全部历史行）`
+            : "该区间有归档但无达标行（可展开全部历史行）"
+          : "无匹配历史行";
+      els.historyTableBody.innerHTML = `<tr><td colspan="${historyColspan()}" class="empty">${escapeHtml(
+        message
+      )}</td></tr>`;
+      return;
+    }
+    els.historyTableBody.innerHTML = rows
+      .map((item) => {
+        const selectedClass =
+          item.as_of_date === state.historySelectedDate ? "row-selected" : "";
+        const agencyPausedMark = item.agency_paused
+          ? '<span class="tag-paused">代销暂停</span>'
+          : "";
+        return `
+      <tr class="${rowClass(item)} ${selectedClass}" data-date="${escapeHtml(item.as_of_date)}">
+        <td>${escapeHtml(item.as_of_date || "—")}</td>
+        <td>${escapeHtml(item.fund_code || "—")}</td>
+        <td>${escapeHtml(item.fund_name || "—")}</td>
+        <td>${escapeHtml(item.index_type || "—")}</td>
+        <td>${escapeHtml(statusLabel(item))} ${agencyPausedMark}</td>
+        <td>${escapeHtml(item.limit_display || "—")}</td>
+        ${
+          axl
+            ? `<td>${escapeHtml(item.agency_limit_display || "—")}</td><td>${escapeHtml(
+                item.direct_limit_display || "—"
+              )}</td>`
+            : ""
+        }
+        <td>${escapeHtml(formatDateTime(item.fetched_at))}</td>
+      </tr>`;
+      })
+      .join("");
   }
 
   async function loadHistory() {
     const dateFrom = els.historyFrom.value;
     const dateTo = els.historyTo.value;
     if (!dateFrom || !dateTo) {
-      els.historyList.innerHTML = '<p class="hint">请选择起止日期</p>';
+      els.historySummary.innerHTML = "";
+      els.historyTableBody.innerHTML = `<tr><td colspan="${historyColspan()}" class="empty">请选择起止日期</td></tr>`;
       return;
     }
     const params = new URLSearchParams({
       date_from: dateFrom,
       date_to: dateTo,
       channel: state.channel,
+      mode: state.historyMode,
     });
+    els.historyLoading.hidden = false;
     try {
       const response = await fetch(`/api/history?${params.toString()}`);
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
       const payload = await response.json();
-      const days = Array.isArray(payload.days) ? payload.days : [];
-      if (!days.length) {
-        els.historyList.innerHTML = `<p class="hint">${state.channel} 在该区间无归档日</p>`;
-        return;
+      state.historyDays = Array.isArray(payload.days) ? payload.days : [];
+      state.historyItems = Array.isArray(payload.items) ? payload.items : [];
+      state.historyEmptyKind = payload.empty_kind || null;
+      if (payload.archive_range) {
+        state.archiveRanges[state.channel] = payload.archive_range;
       }
-      els.historyList.innerHTML = days
-        .map(
-          (day) => `
-        <button type="button" class="history-day" data-date="${day.as_of_date}">
-          ${day.as_of_date}
-          · 达标 <strong>${day.open_meets_threshold}</strong>
-          / ${day.archived_rows}
-        </button>`
-        )
-        .join("");
-      Array.from(els.historyList.querySelectorAll(".history-day")).forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.asOfDate = btn.dataset.date;
-          loadDay();
-        });
-      });
+      if (
+        state.historySelectedDate &&
+        !state.historyDays.some((day) => day.as_of_date === state.historySelectedDate)
+      ) {
+        state.historySelectedDate = "";
+      }
+      renderHistorySummary();
+      renderHistoryTable();
     } catch (err) {
-      els.historyList.innerHTML = `<p class="hint">历史加载失败：${err.message}</p>`;
+      els.historySummary.innerHTML = "";
+      els.historyTableBody.innerHTML = `<tr><td colspan="${historyColspan()}" class="empty">历史加载失败：${escapeHtml(
+        err.message
+      )}</td></tr>`;
+    } finally {
+      els.historyLoading.hidden = true;
     }
+  }
+
+  function exportHistoryCsv() {
+    const rows = visibleHistoryItems();
+    if (!rows.length) {
+      return;
+    }
+    const axl = isAnxinle();
+    const headers = axl
+      ? ["日期", "代码", "名称", "指数类型", "申购状态", "日累计限额", "代销限额", "直销限额", "抓取时间"]
+      : ["日期", "代码", "名称", "指数类型", "申购状态", "日累计限额", "抓取时间"];
+    const lines = [headers.join(",")];
+    rows.forEach((item) => {
+      const cols = [
+        item.as_of_date,
+        item.fund_code,
+        item.fund_name,
+        item.index_type,
+        statusLabel(item),
+        item.limit_display,
+      ];
+      if (axl) {
+        cols.push(item.agency_limit_display || "", item.direct_limit_display || "");
+      }
+      cols.push(item.fetched_at || "");
+      lines.push(
+        cols
+          .map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`)
+          .join(",")
+      );
+    });
+    const blob = new Blob(["\uFEFF" + lines.join("\n")], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `qdii-limit-history-${state.channel}-${els.historyFrom.value}-${els.historyTo.value}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function renderWatchlistPreview(funds) {
+    if (!Array.isArray(funds) || !funds.length) {
+      els.watchlistPreview.innerHTML = '<p class="hint">暂无清单</p>';
+      return;
+    }
+    els.watchlistPreview.innerHTML = `
+      <ul class="watchlist-names">
+        ${funds
+          .slice(0, 57)
+          .map(
+            (fund) =>
+              `<li><code>${escapeHtml(fund.fund_code)}</code> ${escapeHtml(
+                fund.fund_name || "（无名称）"
+              )}</li>`
+          )
+          .join("")}
+      </ul>`;
   }
 
   async function loadWatchlist() {
@@ -219,6 +542,7 @@
       const payload = await response.json();
       const codes = Array.isArray(payload.codes) ? payload.codes : [];
       els.watchlistInput.value = codes.join("\n");
+      renderWatchlistPreview(payload.funds || []);
       const source = payload.source === "local_override" ? "本地覆盖" : "仓库默认";
       els.watchlistStatus.textContent = `${source} · ${codes.length} 只`;
     } catch (err) {
@@ -249,6 +573,7 @@
       const payload = await response.json();
       const saved = Array.isArray(payload.codes) ? payload.codes : [];
       els.watchlistInput.value = saved.join("\n");
+      renderWatchlistPreview(payload.funds || []);
       els.watchlistStatus.textContent = `已写入本地覆盖 · ${saved.length} 只`;
       await loadDay();
     } catch (err) {
@@ -276,6 +601,7 @@
       syncTabs();
       els.fetchStatus.textContent = `完成：${payload.as_of_date} 写入 ${payload.rows_written} 行（东财）。${payload.note || ""}`;
       await loadDay();
+      defaultHistoryRange();
       await loadHistory();
     } catch (err) {
       els.fetchStatus.textContent = `失败：${err.message}`;
@@ -308,8 +634,10 @@
         state.asOfDate = payload.date_max;
       }
       syncTabs();
-      els.importStatus.textContent = `完成：写入 ${payload.rows_written} 行（安鑫乐），日期 ${payload.date_min || "—"} ~ ${payload.date_max || "—"}`;
+      const warn = payload.warning ? ` ${payload.warning}` : "";
+      els.importStatus.textContent = `完成：写入 ${payload.rows_written} 行（安鑫乐），达标 ${payload.meets_threshold_50 ?? 0}，日期 ${payload.date_min || "—"} ~ ${payload.date_max || "—"}。${warn}`;
       await loadDay();
+      defaultHistoryRange();
       await loadHistory();
     } catch (err) {
       els.importStatus.textContent = `失败：${err.message}`;
@@ -325,12 +653,14 @@
         const meta = await response.json();
         state.today = meta.today || "";
         state.asOfDate = meta.today || "";
+        if (meta.archive_ranges) {
+          state.archiveRanges = meta.archive_ranges;
+        }
       }
     } catch (_err) {
       // ignore; day API 仍可工作
     }
     syncTabs();
-    syncSortHeaders();
     defaultHistoryRange();
     await Promise.all([loadDay(), loadWatchlist(), loadHistory()]);
   }
@@ -338,7 +668,9 @@
   els.tabs.forEach((tab) => {
     tab.addEventListener("click", () => {
       state.channel = tab.dataset.channel;
+      state.historySelectedDate = "";
       syncTabs();
+      defaultHistoryRange();
       loadDay();
       loadHistory();
     });
@@ -350,8 +682,11 @@
   });
 
   els.searchInput.addEventListener("input", () => {
-    state.query = els.searchInput.value || "";
-    loadDay();
+    window.clearTimeout(state.searchTimer);
+    state.searchTimer = window.setTimeout(() => {
+      state.query = els.searchInput.value || "";
+      loadDay();
+    }, 250);
   });
 
   els.showAllToggle.addEventListener("change", () => {
@@ -359,23 +694,22 @@
     loadDay();
   });
 
-  els.headers.forEach((th) => {
-    th.addEventListener("click", () => {
-      const key = th.dataset.key;
-      if (state.sortKey === key) {
-        state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
-      } else {
-        state.sortKey = key;
-        state.sortDir = "asc";
-      }
-      syncSortHeaders();
-      renderTable();
+  els.historyShowAllToggle.addEventListener("change", () => {
+    state.historyMode = els.historyShowAllToggle.checked ? "all" : "threshold";
+    loadHistory();
+  });
+
+  els.rangeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      applyHistoryRange(btn.dataset.range);
+      loadHistory();
     });
   });
 
   els.fetchEmBtn.addEventListener("click", fetchEm);
   els.importBtn.addEventListener("click", importAnxinle);
   els.historyLoadBtn.addEventListener("click", loadHistory);
+  els.historyExportBtn.addEventListener("click", exportHistoryCsv);
   els.watchlistSaveBtn.addEventListener("click", saveWatchlist);
 
   boot();

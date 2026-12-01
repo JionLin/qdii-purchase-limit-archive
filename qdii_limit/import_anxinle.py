@@ -2,10 +2,14 @@
 
 安鑫乐为公告向数据：代销/直销可能分列；主口径取代销。
 「代销暂停」视为不可申购。该渠道与东财代销商日累计限额快照不可静默混用。
+官方归档若已含 limit_amount / is_open / meets_threshold_50 等计算列，优先采用。
+
+@author jiaolin
 """
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import List, Optional, Set
 
@@ -31,6 +35,11 @@ _CHANNEL_ALIASES = ("source_channel", "获取渠道", "渠道")
 _URL_ALIASES = ("source_url", "来源链接", "url")
 _FETCHED_ALIASES = ("fetched_at", "抓取时间", "采集时间")
 _INDEX_ALIASES = ("index_type", "指数类型")
+_OFFICIAL_LIMIT_AMOUNT_ALIASES = ("limit_amount", "限额金额", "日累计限额金额")
+_OFFICIAL_IS_OPEN_ALIASES = ("is_open", "是否开放")
+_OFFICIAL_MEETS_ALIASES = ("meets_threshold_50", "是否达标", "达标")
+_OFFICIAL_AGENCY_AMOUNT_ALIASES = ("agency_limit_amount", "代销限额金额")
+_OFFICIAL_AGENCY_PAUSED_ALIASES = ("agency_paused", "代销暂停")
 
 
 def import_anxinle_csv(
@@ -83,6 +92,15 @@ def import_anxinle_csv(
     url_col = _resolve(raw, _URL_ALIASES, required=False)
     fetched_col = _resolve(raw, _FETCHED_ALIASES, required=False)
     index_col = _resolve(raw, _INDEX_ALIASES, required=False)
+    official_limit_amount_col = _resolve(raw, _OFFICIAL_LIMIT_AMOUNT_ALIASES, required=False)
+    official_is_open_col = _resolve(raw, _OFFICIAL_IS_OPEN_ALIASES, required=False)
+    official_meets_col = _resolve(raw, _OFFICIAL_MEETS_ALIASES, required=False)
+    official_agency_amount_col = _resolve(
+        raw, _OFFICIAL_AGENCY_AMOUNT_ALIASES, required=False
+    )
+    official_agency_paused_col = _resolve(
+        raw, _OFFICIAL_AGENCY_PAUSED_ALIASES, required=False
+    )
 
     rows: List[dict] = []
     for _, item in raw.iterrows():
@@ -138,6 +156,25 @@ def import_anxinle_csv(
                 ),
                 prefer_agency=True,
                 threshold=threshold,
+                official_limit_amount=(
+                    item[official_limit_amount_col] if official_limit_amount_col else None
+                ),
+                official_is_open=(
+                    item[official_is_open_col] if official_is_open_col else None
+                ),
+                official_meets_threshold_50=(
+                    item[official_meets_col] if official_meets_col else None
+                ),
+                official_agency_limit_amount=(
+                    item[official_agency_amount_col]
+                    if official_agency_amount_col
+                    else None
+                ),
+                official_agency_paused=(
+                    item[official_agency_paused_col]
+                    if official_agency_paused_col
+                    else None
+                ),
             )
         )
 
@@ -145,7 +182,7 @@ def import_anxinle_csv(
     result_df = pd.DataFrame(rows)
     dates = sorted(result_df["as_of_date"].unique().tolist()) if not result_df.empty else []
     meets = int(result_df["meets_threshold_50"].sum()) if not result_df.empty else 0
-    return {
+    stats = {
         "rows_read": int(len(raw)),
         "rows_written": int(written),
         "dates": dates,
@@ -154,6 +191,16 @@ def import_anxinle_csv(
         "unique_codes": int(result_df["fund_code"].nunique()) if not result_df.empty else 0,
         "meets_threshold_50": meets,
     }
+    if written > 0 and meets == 0:
+        warning = (
+            "警告：已写入 "
+            f"{written} 行安鑫乐归档，但 meets_threshold_50=0。"
+            "请检查 CSV 是否为官方口径（限额申购 / 代销 50元…），"
+            "或是否误把全部代销暂停行导入。"
+        )
+        stats["warning"] = warning
+        print(warning, file=sys.stderr)
+    return stats
 
 
 def _resolve(df: pd.DataFrame, aliases: tuple[str, ...], *, required: bool) -> Optional[str]:

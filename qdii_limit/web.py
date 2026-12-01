@@ -24,14 +24,15 @@ from qdii_limit.watchlist import (
     resolve_watchlist_path,
     save_local_watchlist_codes,
     watchlist_codes,
+    watchlist_meta,
     watchlist_source,
 )
 from qdii_limit.web_service import (
     MODE_ALL,
     MODE_THRESHOLD,
+    archive_date_range,
     build_day_payload,
     build_history_payload,
-    require_channel,
 )
 
 logging.basicConfig(
@@ -111,12 +112,18 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         date_from: str = Query(...),
         date_to: str = Query(...),
         channel: str = Query(..., description="必填：东财或安鑫乐"),
+        mode: str = Query(default=MODE_THRESHOLD),
+        q: str = Query(default=""),
     ) -> dict:
         """历史日期范围（必填渠道，禁止混用）。
+
+        返回每日摘要 days，以及基金×日期明细 items。
 
         @param date_from: 起始日
         @param date_to: 结束日
         @param channel: 渠道
+        @param mode: threshold|all
+        @param q: 搜索
         @return: 历史载荷
         """
         try:
@@ -125,6 +132,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 date_from=date_from,
                 date_to=date_to,
                 source_channel=channel,
+                mode=mode,
+                query=q,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -202,11 +211,21 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def get_watchlist() -> dict:
         """读取当前生效监视清单（本地覆盖优先）。
 
-        @return: codes 与来源说明
+        @return: codes / funds 与来源说明
         """
         codes = watchlist_codes(data_dir=archive.data_dir)
+        meta = watchlist_meta(data_dir=archive.data_dir)
+        funds = [
+            {
+                "fund_code": code,
+                "fund_name": str(meta.get(code, {}).get("fund_name") or ""),
+                "index_type": str(meta.get(code, {}).get("index_type") or ""),
+            }
+            for code in codes
+        ]
         return {
             "codes": codes,
+            "funds": funds,
             "count": len(codes),
             "source": watchlist_source(archive.data_dir),
             "path": str(resolve_watchlist_path(archive.data_dir)),
@@ -225,8 +244,18 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         """
         save_local_watchlist_codes(payload.codes, data_dir=archive.data_dir)
         codes = watchlist_codes(data_dir=archive.data_dir)
+        meta = watchlist_meta(data_dir=archive.data_dir)
+        funds = [
+            {
+                "fund_code": code,
+                "fund_name": str(meta.get(code, {}).get("fund_name") or ""),
+                "index_type": str(meta.get(code, {}).get("index_type") or ""),
+            }
+            for code in codes
+        ]
         return {
             "codes": codes,
+            "funds": funds,
             "count": len(codes),
             "source": watchlist_source(archive.data_dir),
             "path": str(resolve_watchlist_path(archive.data_dir)),
@@ -255,6 +284,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             "channels": ["东财", "安鑫乐"],
             "modes": [MODE_THRESHOLD, MODE_ALL],
             "timezone": "Asia/Shanghai",
+            "archive_ranges": {
+                "东财": archive_date_range(archive, source_channel="东财"),
+                "安鑫乐": archive_date_range(archive, source_channel="安鑫乐"),
+            },
         }
 
     # 便于测试注入

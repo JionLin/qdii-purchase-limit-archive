@@ -17,3 +17,8 @@ def tmp_archive(tmp_path: Path) -> LimitArchive:
 @pytest.fixture
 def anxinle_sample_csv() -> Path:
     return FIXTURES / "anxinle_sample.csv"
+
+
+@pytest.fixture
+def anxinle_official_csv() -> Path:
+    return FIXTURES / "anxinle_official_wording.csv"
