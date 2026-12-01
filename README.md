@@ -28,6 +28,26 @@ pip install -e .
 
 无需 API Key，无密钥配置。
 
+## 本地可视化页（FastAPI）
+
+与「QDII ETF 溢价监控」同风格的**独立**本地页，**不要**合并到溢价监控仓库，也**不要**占用其 `18765` 端口。本页只绑定本机回环地址：
+
+```bash
+cd <本仓库>
+python3 -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+pip install -e .
+uvicorn qdii_limit.web:app --host 127.0.0.1 --port 18766
+```
+
+浏览器打开：<http://127.0.0.1:18766/>  
+健康检查：`curl -sS http://127.0.0.1:18766/api/health`
+
+页面读写与 CLI **同一归档目录**（`data/daily_limits.csv` / `data/daily_limits.sqlite3`），渠道切换为「东财 / 安鑫乐」页签，**不会**混算两渠道合计。CLI 语义不变，命令仍可照常使用。
+
+监视清单：页面「保存本地覆盖」写入 **`data/watchlist.local.yaml`（gitignore）**，优先于已提交的 `config/watchlist.yaml`；删除本地覆盖文件即回退默认 57 码。请勿随手改仓库内的 `config/watchlist.yaml`，除非有意提交清单变更。
+
 ## 命令
 
 归档默认写到 `data/daily_limits.csv`（UTF-8 BOM，方便 Excel）与 `data/daily_limits.sqlite3`。  
@@ -104,10 +124,11 @@ python -m qdii_limit --data-dir data/sample_archive import-anxinle samples/anxin
 ## 目录
 
 ```
-config/watchlist.yaml     # 57 码监视清单
-qdii_limit/               # CLI 与归档逻辑
+config/watchlist.yaml     # 57 码监视清单（仓库默认）
+qdii_limit/               # CLI、归档逻辑与 web 入口
+static/                   # 本地可视化页前端
 tests/                    # 离线 pytest
-data/                     # 本地归档（gitignore）
+data/                     # 本地归档 + watchlist.local.yaml（gitignore）
 samples/                  # 安鑫乐导入样例
 ```
 

@@ -12,10 +12,13 @@ dependencies = [
   "akshare>=1.14.0,<2",
   "pandas>=2.1.0,<3",
   "PyYAML>=6.0.1,<7",
+  "fastapi>=0.110.0,<1",
+  "uvicorn[standard]>=0.27.0,<1",
+  "python-multipart>=0.0.9,<1",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0.0,<9"]
+dev = ["pytest>=8.0.0,<9", "httpx>=0.27.0,<1"]
 
 [project.scripts]
 qdii-limit = "qdii_limit.cli:main"

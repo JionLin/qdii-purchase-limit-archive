@@ -63,9 +63,11 @@ def import_anxinle_csv(
         }
 
     store = archive or LimitArchive()
-    threshold = threshold_yuan()
-    meta = watchlist_meta()
-    allowed: Optional[Set[str]] = set(watchlist_codes()) if only_watchlist else None
+    threshold = threshold_yuan(data_dir=store.data_dir)
+    meta = watchlist_meta(data_dir=store.data_dir)
+    allowed: Optional[Set[str]] = (
+        set(watchlist_codes(data_dir=store.data_dir)) if only_watchlist else None
+    )
     default_fetched_at = iso_shanghai()
 
     date_col = _resolve(raw, _DATE_ALIASES, required=True)

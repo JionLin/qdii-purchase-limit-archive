@@ -1,0 +1,383 @@
+:root {
+  --bg0: #0f1c17;
+  --bg1: #163028;
+  --ink: #e8f2ec;
+  --muted: #9bb5a8;
+  --line: rgba(232, 242, 236, 0.12);
+  --up: #e35d6a;
+  --down: #2f9e78;
+  --accent: #d4a017;
+  --panel: rgba(14, 28, 22, 0.72);
+  --font-display: "Source Han Serif SC", "Noto Serif SC", "Songti SC", Georgia, serif;
+  --font-body: "IBM Plex Sans", "PingFang SC", "Noto Sans SC", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--ink);
+  font-family: var(--font-body);
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(212, 160, 23, 0.18), transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, rgba(47, 158, 120, 0.16), transparent 50%),
+    linear-gradient(165deg, var(--bg0), var(--bg1) 55%, #0b1511);
+}
+
+.page {
+  width: min(1180px, calc(100% - 2rem));
+  margin: 0 auto;
+  padding: 2rem 0 3rem;
+}
+
+.header {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 1.5rem;
+  align-items: end;
+  margin-bottom: 1.25rem;
+}
+
+.brand {
+  margin: 0 0 0.35rem;
+  color: var(--accent);
+  letter-spacing: 0.08em;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(1.8rem, 3vw, 2.6rem);
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  margin: 0 0 0.25rem;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.subtitle {
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+}
+
+.status-panel,
+.watchlist-panel,
+.history-panel,
+.actions,
+.summary-cards .card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+}
+
+.status-panel {
+  padding: 0.9rem 1rem;
+}
+
+.status-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+  font-size: 0.92rem;
+}
+
+.status-row .label,
+.card-label,
+.card-hint,
+.hint {
+  color: var(--muted);
+}
+
+.channel-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.tab {
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--ink);
+  padding: 0.45rem 1rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab.active {
+  background: rgba(212, 160, 23, 0.22);
+  border-color: rgba(212, 160, 23, 0.55);
+  color: var(--accent);
+}
+
+.channel-hint {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.summary-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.card {
+  padding: 0.85rem 1rem;
+}
+
+.card-label {
+  margin: 0;
+  font-size: 0.82rem;
+}
+
+.card-value {
+  margin: 0.35rem 0 0.15rem;
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-hint {
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.card-ok .card-value {
+  color: var(--down);
+}
+
+.card-warn .card-value {
+  color: var(--accent);
+}
+
+.card-muted .card-value {
+  color: var(--muted);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.action-block button,
+.watchlist-actions button,
+.history-controls button {
+  border: 1px solid var(--line);
+  background: rgba(212, 160, 23, 0.16);
+  color: var(--ink);
+  padding: 0.45rem 0.9rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.action-block button:hover,
+.watchlist-actions button:hover,
+.history-controls button:hover {
+  background: rgba(212, 160, 23, 0.28);
+}
+
+.action-block button:disabled,
+.watchlist-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.action-status {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  min-height: 1.2em;
+}
+
+.file-label {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-bottom: 0.5rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 0.85rem;
+  margin-bottom: 0.75rem;
+}
+
+.field,
+.search {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.field input,
+.search input,
+.watchlist-edit textarea,
+.file-label input {
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+}
+
+.search input {
+  width: min(280px, 70vw);
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.table-wrap {
+  overflow: auto;
+  border: 1px solid var(--line);
+  background: rgba(8, 16, 13, 0.55);
+  margin-bottom: 1.25rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+th,
+td {
+  padding: 0.65rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+th {
+  position: sticky;
+  top: 0;
+  text-align: left;
+  background: #13241d;
+  color: var(--muted);
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+}
+
+th.sorted-asc::after {
+  content: " ↑";
+  color: var(--accent);
+}
+
+th.sorted-desc::after {
+  content: " ↓";
+  color: var(--accent);
+}
+
+tr:hover td {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 2rem 1rem;
+}
+
+.history-panel,
+.watchlist-panel {
+  padding: 0.9rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+  margin: 0.75rem 0;
+}
+
+.history-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.history-day {
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--ink);
+  padding: 0.45rem 0.7rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.history-day:hover {
+  border-color: rgba(212, 160, 23, 0.45);
+}
+
+.history-day strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.watchlist-edit {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-top: 0.6rem;
+}
+
+.watchlist-edit textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.watchlist-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.6rem;
+}
+
+code {
+  font-size: 0.9em;
+  color: var(--accent);
+}
+
+@media (max-width: 900px) {
+  .header,
+  .actions,
+  .summary-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .toolbar {
+    flex-direction: column;
+    align-items: start;
+  }
+}

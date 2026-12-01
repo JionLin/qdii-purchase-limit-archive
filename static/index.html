@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>场外申购限额 · QDII</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <main class="page">
+    <header class="header">
+      <div>
+        <p class="brand">Johnny · QDII</p>
+        <h1>场外申购限额</h1>
+        <p class="subtitle">日档归档 · Asia/Shanghai · 渠道不可混用</p>
+      </div>
+      <div class="status-panel" id="statusPanel">
+        <div class="status-row">
+          <span class="label">业务日</span>
+          <span class="value" id="selectedDate">—</span>
+        </div>
+        <div class="status-row">
+          <span class="label">最近抓取</span>
+          <span class="value" id="lastFetchedAt">—</span>
+        </div>
+        <div class="status-row">
+          <span class="label">清单来源</span>
+          <span class="value" id="watchlistSource">—</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="channel-tabs" aria-label="获取渠道">
+      <button type="button" class="tab active" data-channel="东财" id="tabEm">东财</button>
+      <button type="button" class="tab" data-channel="安鑫乐" id="tabAxl">安鑫乐</button>
+      <p class="hint channel-hint">两种来源口径不同，页面不会汇总混用。</p>
+    </section>
+
+    <section class="summary-cards" id="summaryCards">
+      <article class="card card-ok">
+        <p class="card-label">开放且限额达标</p>
+        <p class="card-value" id="cardOpenOk">—</p>
+        <p class="card-hint">is_open 且 ≥50 / 不限</p>
+      </article>
+      <article class="card card-warn">
+        <p class="card-label">开放但限额不足</p>
+        <p class="card-value" id="cardOpenLow">—</p>
+        <p class="card-hint">可申购但低于阈值</p>
+      </article>
+      <article class="card card-muted">
+        <p class="card-label">暂停 / 不可申购</p>
+        <p class="card-value" id="cardClosed">—</p>
+        <p class="card-hint">含代销暂停等</p>
+      </article>
+      <article class="card">
+        <p class="card-label">监视清单 / 当日归档</p>
+        <p class="card-value" id="cardWatchArchive">—</p>
+        <p class="card-hint">清单规模 vs 该渠道日行数</p>
+      </article>
+    </section>
+
+    <section class="actions">
+      <div class="action-block">
+        <button type="button" id="fetchEmBtn">抓取今日东财</button>
+        <p class="hint">写入渠道恒为「东财」。漏抓交易日无法回补；同日重跑只覆盖该日东财。</p>
+        <p class="action-status" id="fetchStatus"></p>
+      </div>
+      <div class="action-block">
+        <label class="file-label">
+          <span>导入安鑫乐 CSV</span>
+          <input type="file" id="importFile" accept=".csv,text/csv" />
+        </label>
+        <button type="button" id="importBtn">开始导入</button>
+        <p class="hint">导入行渠道恒为「安鑫乐」，不会写入东财。</p>
+        <p class="action-status" id="importStatus"></p>
+      </div>
+    </section>
+
+    <section class="toolbar">
+      <label class="field">
+        <span>业务日</span>
+        <input id="dateInput" type="date" />
+      </label>
+      <label class="search">
+        <span>搜索</span>
+        <input id="searchInput" type="search" placeholder="代码或名称" autocomplete="off" />
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="showAllToggle" />
+        <span>展开完整监视清单日档（默认仅达标）</span>
+      </label>
+      <p class="hint" id="itemCount"></p>
+    </section>
+
+    <section class="table-wrap">
+      <table id="limitTable">
+        <thead>
+          <tr>
+            <th data-key="fund_code" class="sorted-asc">代码</th>
+            <th data-key="fund_name">名称</th>
+            <th data-key="index_type">指数类型</th>
+            <th data-key="status_raw">申购状态</th>
+            <th data-key="limit_display">日累计限额</th>
+            <th data-key="source_channel">渠道</th>
+            <th data-key="fetched_at">抓取时间</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr><td colspan="7" class="empty">正在加载…</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="history-panel">
+      <div class="history-head">
+        <h2>历史达标日</h2>
+        <p class="hint">必须指定渠道；点击某日打开该日表格。</p>
+      </div>
+      <div class="history-controls">
+        <label class="field">
+          <span>从</span>
+          <input id="historyFrom" type="date" />
+        </label>
+        <label class="field">
+          <span>到</span>
+          <input id="historyTo" type="date" />
+        </label>
+        <button type="button" id="historyLoadBtn">查询历史</button>
+        <span class="hint" id="historyChannelHint"></span>
+      </div>
+      <div class="history-list" id="historyList"></div>
+    </section>
+
+    <section class="watchlist-panel">
+      <div class="watchlist-head">
+        <h2>监视清单</h2>
+        <p class="hint">保存到 <code>data/watchlist.local.yaml</code>（gitignore），优先于已提交的 <code>config/watchlist.yaml</code>；删除本地文件即回退默认 57 码。</p>
+      </div>
+      <label class="watchlist-edit">
+        <span>基金代码（逗号 / 空格 / 换行分隔）</span>
+        <textarea id="watchlistInput" rows="4" placeholder="例如：019172 017641"></textarea>
+      </label>
+      <div class="watchlist-actions">
+        <button type="button" id="watchlistSaveBtn">保存本地覆盖</button>
+        <span class="hint" id="watchlistStatus"></span>
+      </div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,290 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from qdii_limit.constants import SOURCE_CHANNEL_AXL, SOURCE_CHANNEL_EM
+from qdii_limit.normalize import normalize_row
+from qdii_limit.store import LimitArchive
+from qdii_limit.web import create_app
+from qdii_limit.web_service import (
+    build_day_payload,
+    build_history_payload,
+    filter_day_channel,
+    rows_to_table_items,
+    summarize_day,
+)
+
+
+def _row(
+    *,
+    day: str,
+    code: str,
+    channel: str,
+    status: str,
+    limit: str,
+    name: str,
+    index_type: str = "Nasdaq-100",
+    fetched_at: str | None = None,
+) -> dict:
+    return normalize_row(
+        as_of_date=day,
+        fund_code=code,
+        fund_name=name,
+        status_raw=status,
+        limit_raw=limit,
+        source_channel=channel,
+        fetched_at=fetched_at or f"{day}T20:00:00+08:00",
+        index_type=index_type,
+        prefer_agency=(channel == SOURCE_CHANNEL_AXL),
+    )
+
+
+@pytest.fixture
+def seeded_archive(tmp_path: Path) -> LimitArchive:
+    archive = LimitArchive(tmp_path / "archive")
+    day = "2026-12-01"
+    archive.upsert_day_channel(
+        [
+            _row(
+                day=day,
+                code="019172",
+                channel=SOURCE_CHANNEL_EM,
+                status="开放申购",
+                limit="不限",
+                name="摩根纳斯达克100A",
+            ),
+            _row(
+                day=day,
+                code="017641",
+                channel=SOURCE_CHANNEL_EM,
+                status="限大额",
+                limit="10",
+                name="易方达标普500",
+                index_type="S&P500",
+            ),
+            _row(
+                day=day,
+                code="000834",
+                channel=SOURCE_CHANNEL_EM,
+                status="暂停申购",
+                limit="不限",
+                name="大成纳斯达克100",
+            ),
+        ],
+        as_of_date=day,
+        source_channel=SOURCE_CHANNEL_EM,
+    )
+    archive.upsert_day_channel(
+        [
+            _row(
+                day=day,
+                code="019172",
+                channel=SOURCE_CHANNEL_AXL,
+                status="代销开放",
+                limit="100",
+                name="摩根纳斯达克100A",
+            ),
+            _row(
+                day=day,
+                code="012414",
+                channel=SOURCE_CHANNEL_AXL,
+                status="代销暂停",
+                limit="不限",
+                name="国泰纳斯达克100",
+            ),
+        ],
+        as_of_date=day,
+        source_channel=SOURCE_CHANNEL_AXL,
+    )
+    archive.upsert_day_channel(
+        [
+            _row(
+                day="2026-11-28",
+                code="019172",
+                channel=SOURCE_CHANNEL_EM,
+                status="开放申购",
+                limit="50",
+                name="摩根纳斯达克100A",
+            ),
+        ],
+        as_of_date="2026-11-28",
+        source_channel=SOURCE_CHANNEL_EM,
+    )
+    return archive
+
+
+def test_summaries_and_tables_never_mix_channels(seeded_archive: LimitArchive) -> None:
+    em_rows = filter_day_channel(
+        seeded_archive, as_of_date="2026-12-01", source_channel=SOURCE_CHANNEL_EM
+    )
+    axl_rows = filter_day_channel(
+        seeded_archive, as_of_date="2026-12-01", source_channel=SOURCE_CHANNEL_AXL
+    )
+
+    assert set(em_rows["source_channel"].unique()) == {SOURCE_CHANNEL_EM}
+    assert set(axl_rows["source_channel"].unique()) == {SOURCE_CHANNEL_AXL}
+    assert len(em_rows) == 3
+    assert len(axl_rows) == 2
+
+    em_summary = summarize_day(em_rows, watchlist_size=57)
+    axl_summary = summarize_day(axl_rows, watchlist_size=57)
+
+    assert em_summary["open_meets_threshold"] == 1
+    assert em_summary["open_below_threshold"] == 1
+    assert em_summary["paused_or_closed"] == 1
+    assert em_summary["archived_rows"] == 3
+
+    assert axl_summary["open_meets_threshold"] == 1
+    assert axl_summary["open_below_threshold"] == 0
+    assert axl_summary["paused_or_closed"] == 1
+    assert axl_summary["archived_rows"] == 2
+
+    # 卡片数字之和等于该渠道归档行数，且不等于两渠道合计
+    assert (
+        em_summary["open_meets_threshold"]
+        + em_summary["open_below_threshold"]
+        + em_summary["paused_or_closed"]
+        == em_summary["archived_rows"]
+    )
+    assert em_summary["archived_rows"] + axl_summary["archived_rows"] == 5
+
+
+def test_default_listing_is_threshold_only(seeded_archive: LimitArchive) -> None:
+    payload = build_day_payload(
+        seeded_archive,
+        as_of_date="2026-12-01",
+        source_channel=SOURCE_CHANNEL_EM,
+        mode="threshold",
+    )
+    codes = {item["fund_code"] for item in payload["items"]}
+    assert codes == {"019172"}
+    assert all(item["meets_threshold_50"] for item in payload["items"])
+    assert all(item["source_channel"] == SOURCE_CHANNEL_EM for item in payload["items"])
+
+    all_payload = build_day_payload(
+        seeded_archive,
+        as_of_date="2026-12-01",
+        source_channel=SOURCE_CHANNEL_EM,
+        mode="all",
+    )
+    assert {item["fund_code"] for item in all_payload["items"]} == {
+        "000834",
+        "017641",
+        "019172",
+    }
+
+
+def test_history_requires_single_channel(seeded_archive: LimitArchive) -> None:
+    history = build_history_payload(
+        seeded_archive,
+        date_from="2026-11-01",
+        date_to="2026-12-01",
+        source_channel=SOURCE_CHANNEL_EM,
+    )
+    assert history["source_channel"] == SOURCE_CHANNEL_EM
+    days = {item["as_of_date"]: item for item in history["days"]}
+    assert days["2026-12-01"]["open_meets_threshold"] == 1
+    assert days["2026-11-28"]["open_meets_threshold"] == 1
+    assert all(item["source_channel"] == SOURCE_CHANNEL_EM for item in history["days"])
+
+    with pytest.raises(ValueError):
+        build_history_payload(
+            seeded_archive,
+            date_from="2026-11-01",
+            date_to="2026-12-01",
+            source_channel="",
+        )
+
+
+def test_search_filters_by_code_or_name(seeded_archive: LimitArchive) -> None:
+    rows = filter_day_channel(
+        seeded_archive, as_of_date="2026-12-01", source_channel=SOURCE_CHANNEL_EM
+    )
+    by_code = rows_to_table_items(rows, mode="all", query="017641")
+    assert [item["fund_code"] for item in by_code] == ["017641"]
+    by_name = rows_to_table_items(rows, mode="all", query="大成")
+    assert [item["fund_code"] for item in by_name] == ["000834"]
+
+
+def test_health_and_html_routes(tmp_path: Path) -> None:
+    app = create_app(tmp_path / "web-data")
+    client = TestClient(app)
+
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    body = health.json()
+    assert body["status"] == "ok"
+    assert "qdii" in body["service"]
+
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "text/html" in home.headers["content-type"]
+    assert "场外申购限额" in home.text
+    assert "东财" in home.text
+    assert "安鑫乐" in home.text
+
+
+def test_day_api_channel_isolation_and_default_mode(seeded_archive: LimitArchive) -> None:
+    app = create_app(seeded_archive.data_dir)
+    client = TestClient(app)
+
+    em = client.get("/api/day", params={"as_of_date": "2026-12-01", "channel": "东财"})
+    assert em.status_code == 200
+    em_body = em.json()
+    assert em_body["source_channel"] == "东财"
+    assert em_body["mode"] == "threshold"
+    assert em_body["summary"]["open_meets_threshold"] == 1
+    assert em_body["summary"]["open_below_threshold"] == 1
+    assert em_body["summary"]["paused_or_closed"] == 1
+    assert {item["fund_code"] for item in em_body["items"]} == {"019172"}
+
+    axl = client.get("/api/day", params={"as_of_date": "2026-12-01", "channel": "安鑫乐"})
+    assert axl.status_code == 200
+    axl_body = axl.json()
+    assert axl_body["source_channel"] == "安鑫乐"
+    assert axl_body["summary"]["archived_rows"] == 2
+    assert all(item["source_channel"] == "安鑫乐" for item in axl_body["items"])
+
+    mixed = client.get("/api/day", params={"as_of_date": "2026-12-01", "channel": "全部"})
+    assert mixed.status_code == 400
+
+    history = client.get(
+        "/api/history",
+        params={
+            "date_from": "2026-11-01",
+            "date_to": "2026-12-01",
+            "channel": "东财",
+        },
+    )
+    assert history.status_code == 200
+    assert all(day["source_channel"] == "东财" for day in history.json()["days"])
+
+    missing_channel = client.get(
+        "/api/history",
+        params={"date_from": "2026-11-01", "date_to": "2026-12-01"},
+    )
+    assert missing_channel.status_code == 422
+
+
+def test_watchlist_local_override_api(tmp_path: Path) -> None:
+    data_dir = tmp_path / "wl-data"
+    app = create_app(data_dir)
+    client = TestClient(app)
+
+    before = client.get("/api/watchlist")
+    assert before.status_code == 200
+    assert before.json()["source"] == "committed"
+    assert before.json()["count"] == 57
+
+    saved = client.put("/api/watchlist", json={"codes": ["019172", "017641", "019172"]})
+    assert saved.status_code == 200
+    body = saved.json()
+    assert body["codes"] == ["019172", "017641"]
+    assert body["source"] == "local_override"
+    assert (data_dir / "watchlist.local.yaml").exists()
+
+    again = client.get("/api/watchlist")
+    assert again.json()["codes"] == ["019172", "017641"]

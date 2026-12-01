@@ -45,9 +45,9 @@ def snapshot_watchlist(
     """
     day = as_of_date or today_shanghai()
     store = archive or LimitArchive()
-    codes = watchlist_codes()
-    meta = watchlist_meta()
-    threshold = threshold_yuan()
+    codes = watchlist_codes(data_dir=store.data_dir)
+    meta = watchlist_meta(data_dir=store.data_dir)
+    threshold = threshold_yuan(data_dir=store.data_dir)
     fetched_at = iso_shanghai()
 
     raw = (fetch_func or default_fetch_purchase_em)()
