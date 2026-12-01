@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qdii-otc-limit-archive"
+version = "0.1.0"
+description = "Archive daily OTC QDII fund subscription limits (East Money + Anxinle import)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "akshare>=1.14.0,<2",
+  "pandas>=2.1.0,<3",
+  "PyYAML>=6.0.1,<7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0,<9"]
+
+[project.scripts]
+qdii-limit = "qdii_limit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["qdii_limit*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "live: hits the network (skipped by default)",
+]
+addopts = "-m 'not live'"

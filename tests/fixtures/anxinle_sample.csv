@@ -1,0 +1,6 @@
+as_of_date,fund_code,fund_name,status_raw,limit_raw,agency_status,agency_limit,direct_status,direct_limit,source_channel,source_url,fetched_at
+2026-07-21,019172,天弘纳斯达克100指数A,代销开放,不限,代销开放,不限,直销开放,不限,安鑫乐,https://example.invalid/anxinle/2026-07-21,2026-07-21T20:00:00+08:00
+2026-07-21,017641,易方达标普500指数A,代销开放,50,代销开放,50,直销开放,100,安鑫乐,https://example.invalid/anxinle/2026-07-21,2026-07-21T20:00:00+08:00
+2026-07-21,000834,大成纳斯达克100指数A,代销开放,10,代销开放,10,直销暂停,0,安鑫乐,https://example.invalid/anxinle/2026-07-21,2026-07-21T20:00:00+08:00
+2026-07-22,019172,天弘纳斯达克100指数A,代销暂停,不限,代销暂停,不限,直销开放,不限,安鑫乐,https://example.invalid/anxinle/2026-07-22,2026-07-22T20:00:00+08:00
+2026-07-22,096001,大成标普500等权重指数,代销开放,100,代销开放,100,直销开放,100,安鑫乐,https://example.invalid/anxinle/2026-07-22,2026-07-22T20:00:00+08:00
