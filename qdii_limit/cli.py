@@ -9,6 +9,7 @@ from pathlib import Path
 
 from qdii_limit.fetch_em import snapshot_watchlist
 from qdii_limit.import_anxinle import import_anxinle_csv
+from qdii_limit.metrics import refresh_all_metrics
 from qdii_limit.query import query_open_threshold
 from qdii_limit.store import LimitArchive
 from qdii_limit.watchlist import watchlist_codes
@@ -51,7 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     query_parser = sub.add_parser(
         "query",
-        help="查询开放且限额>=50（或不限）的基金日，展示 source_channel",
+        help="查询开放且限额>=threshold_yuan（或不限）的基金日，展示 source_channel",
     )
     query_parser.add_argument("--from", dest="date_from", default=None)
     query_parser.add_argument("--to", dest="date_to", default=None)
@@ -64,6 +65,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     list_parser = sub.add_parser("list-watchlist", help="打印默认监视清单代码")
     _ = list_parser
+
+    refresh_parser = sub.add_parser(
+        "refresh-metrics",
+        help="在线刷新 24 只被动美股指数母基金的费率、夏普率与跟踪误差",
+    )
+    _ = refresh_parser
 
     return parser
 
@@ -111,6 +118,14 @@ def main(argv: list[str] | None = None) -> int:
         codes = watchlist_codes()
         print("\n".join(codes))
         print(f"count={len(codes)}", file=sys.stderr)
+        return 0
+
+    if args.command == "refresh-metrics":
+        summary = refresh_all_metrics(archive.data_dir)
+        print(
+            f"refreshed count={summary['count']} updated_at={summary['updated_at']} "
+            f"errors={len(summary.get('errors') or [])} path={summary['path']}"
+        )
         return 0
 
     parser.error(f"unknown command: {args.command}")

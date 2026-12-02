@@ -1,4 +1,4 @@
-"""查询开放且满足 50 元阈值的基金日。"""
+"""查询开放且满足 threshold_yuan 阈值的基金日。"""
 
 from __future__ import annotations
 

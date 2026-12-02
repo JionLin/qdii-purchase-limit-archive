@@ -58,3 +58,51 @@ def test_live_fund_purchase_em_smoke() -> None:
     assert not df.empty
     assert "基金代码" in df.columns
     assert "日累计限定金额" in df.columns
+
+
+def test_fetch_today_if_missing_fetches_when_no_today_rows(tmp_path, monkeypatch) -> None:
+    import pandas as pd
+
+    from qdii_limit import fetch_em
+    from qdii_limit.store import LimitArchive
+
+    monkeypatch.setattr(fetch_em, "today_shanghai", lambda: "2026-12-02")
+    archive = LimitArchive(tmp_path)
+    raw = pd.DataFrame(
+        {
+            "基金代码": ["019172"],
+            "基金简称": ["摩根纳斯达克100指数(QDII)人民币A"],
+            "申购状态": ["开放申购"],
+            "日累计限定金额": ["不限"],
+        }
+    )
+
+    result = fetch_em.fetch_today_if_missing(archive, fetch_func=lambda: raw)
+
+    assert result is not None
+    assert result[1] == "2026-12-02"
+    assert fetch_em.has_em_snapshot_for_day(archive, "2026-12-02")
+
+
+def test_fetch_today_if_missing_skips_when_today_already_archived(tmp_path, monkeypatch) -> None:
+    import pandas as pd
+
+    from qdii_limit import fetch_em
+    from qdii_limit.store import LimitArchive
+
+    monkeypatch.setattr(fetch_em, "today_shanghai", lambda: "2026-12-02")
+    archive = LimitArchive(tmp_path)
+    raw = pd.DataFrame(
+        {
+            "基金代码": ["019172"],
+            "基金简称": ["摩根纳斯达克100指数(QDII)人民币A"],
+            "申购状态": ["开放申购"],
+            "日累计限定金额": ["不限"],
+        }
+    )
+    fetch_em.fetch_today_if_missing(archive, fetch_func=lambda: raw)
+
+    def must_not_fetch() -> pd.DataFrame:
+        raise AssertionError("should skip when today already archived")
+
+    assert fetch_em.fetch_today_if_missing(archive, fetch_func=must_not_fetch) is None

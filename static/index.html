@@ -4,15 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>场外申购限额 · QDII</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
 </head>
 <body>
   <main class="page">
     <header class="header">
       <div>
         <p class="brand">Johnny · QDII</p>
-        <h1>场外申购限额</h1>
-        <p class="subtitle">日档归档 · Asia/Shanghai · 渠道不可混用</p>
+        <h1>场外申购限额 &amp; 选基看板</h1>
+        <p class="subtitle">被动标普500 / 纳斯达克100 · Asia/Shanghai · 渠道不可混用</p>
       </div>
       <div class="status-panel" id="statusPanel">
         <div class="status-row">
@@ -27,127 +27,251 @@
           <span class="label">清单来源</span>
           <span class="value" id="watchlistSource">—</span>
         </div>
+        <div class="status-row">
+          <span class="label">质量指标</span>
+          <span class="value" id="metricsSource">—</span>
+        </div>
       </div>
     </header>
 
-    <section class="channel-tabs" aria-label="获取渠道">
-      <button type="button" class="tab active" data-channel="东财" id="tabEm">东财</button>
-      <button type="button" class="tab" data-channel="安鑫乐" id="tabAxl">安鑫乐</button>
-      <p class="hint channel-hint">两种来源口径不同，页面不会汇总混用。</p>
-    </section>
-
-    <section class="summary-cards" id="summaryCards">
-      <article class="card card-ok">
-        <p class="card-label">开放且限额达标</p>
-        <p class="card-value" id="cardOpenOk">—</p>
-        <p class="card-hint">可申购且 ≥50 元 / 不限</p>
-      </article>
-      <article class="card card-warn">
-        <p class="card-label">开放但限额不足</p>
-        <p class="card-value" id="cardOpenLow">—</p>
-        <p class="card-hint">可申购但低于阈值</p>
-      </article>
-      <article class="card card-muted">
-        <p class="card-label">暂停 / 不可申购</p>
-        <p class="card-value" id="cardClosed">—</p>
-        <p class="card-hint">含代销暂停等</p>
-      </article>
-      <article class="card">
-        <p class="card-label">监视清单 / 当日归档</p>
-        <p class="card-value" id="cardWatchArchive">—</p>
-        <p class="card-hint">清单规模 vs 该渠道日行数</p>
-      </article>
-    </section>
-    <p class="hint coverage-hint" id="coverageHint" hidden></p>
-
-    <section class="toolbar">
-      <label class="field">
-        <span>业务日</span>
-        <input id="dateInput" type="date" />
-      </label>
-      <label class="search">
-        <span>搜索</span>
-        <input id="searchInput" type="search" placeholder="代码或名称" autocomplete="off" />
-      </label>
-      <label class="toggle">
-        <input type="checkbox" id="showAllToggle" />
-        <span>展开完整监视清单日档（默认仅达标）</span>
-      </label>
-      <p class="hint" id="itemCount"></p>
-      <p class="hint loading-hint" id="dayLoading" hidden>加载中…</p>
-    </section>
-
-    <section class="table-wrap sticky-table" id="dayTableWrap">
-      <table id="limitTable">
-        <thead id="dayTableHead">
-          <tr>
-            <th data-key="fund_code" class="sorted-asc">代码</th>
-            <th data-key="fund_name">名称</th>
-            <th data-key="index_type">指数类型</th>
-            <th data-key="status_raw">申购状态</th>
-            <th data-key="limit_display">日累计限额</th>
-            <th data-key="fetched_at">抓取时间</th>
-          </tr>
-        </thead>
-        <tbody id="tableBody">
-          <tr><td colspan="6" class="empty">正在加载…</td></tr>
-        </tbody>
-      </table>
-    </section>
-
-    <section class="history-panel">
-      <div class="history-head">
-        <h2>历史达标明细</h2>
-        <p class="hint">按当前页签渠道查询；点击某日可筛选下方明细，不改变上方业务日。</p>
+    <section class="channel-tabs" aria-label="获取渠道与视图">
+      <div class="tab-group">
+        <button type="button" class="tab active" data-channel="东财" id="tabEm">东财</button>
+        <button type="button" class="tab" data-channel="安鑫乐" id="tabAxl">安鑫乐</button>
+        <p class="hint channel-hint">两种来源口径不同，页面不会汇总混用。</p>
       </div>
-      <div class="history-controls">
+      <div class="tab-group view-tabs" role="tablist" aria-label="功能视图">
+        <button type="button" class="tab view-tab active" data-view="limits" id="viewTabLimits">每日限额 &amp; 历史</button>
+        <button type="button" class="tab view-tab" data-view="quadrant" id="viewTabQuadrant">四象限选基（24只）</button>
+      </div>
+    </section>
+    <p class="hint" id="startupFetchHint" hidden></p>
+
+    <div id="limitsView">
+      <section class="summary-cards" id="summaryCards">
+        <article class="card card-ok">
+          <p class="card-label">开放且限额达标</p>
+          <p class="card-value" id="cardOpenOk">—</p>
+          <p class="card-hint">可申购且 ≥<span id="cardThreshold">—</span> 元 / 不限</p>
+        </article>
+        <article class="card card-warn">
+          <p class="card-label">开放但限额不足</p>
+          <p class="card-value" id="cardOpenLow">—</p>
+          <p class="card-hint">可申购但低于阈值</p>
+        </article>
+        <article class="card card-muted">
+          <p class="card-label">暂停 / 不可申购</p>
+          <p class="card-value" id="cardClosed">—</p>
+          <p class="card-hint">含代销暂停等</p>
+        </article>
+        <article class="card">
+          <p class="card-label">监视清单 / 当日归档</p>
+          <p class="card-value" id="cardWatchArchive">—</p>
+          <p class="card-hint">清单规模 vs 该渠道日行数</p>
+        </article>
+      </section>
+      <p class="hint coverage-hint" id="coverageHint" hidden></p>
+
+      <section class="toolbar">
         <label class="field">
-          <span>从</span>
-          <input id="historyFrom" type="date" />
+          <span>业务日</span>
+          <input id="dateInput" type="date" />
         </label>
-        <label class="field">
-          <span>到</span>
-          <input id="historyTo" type="date" />
+        <label class="search">
+          <span>搜索</span>
+          <input id="searchInput" type="search" placeholder="代码或名称" autocomplete="off" />
         </label>
-        <div class="history-shortcuts" role="group" aria-label="历史区间快捷">
-          <button type="button" class="ghost" data-range="30">近 30 日</button>
-          <button type="button" class="ghost" data-range="90">近 90 日</button>
-          <button type="button" class="ghost" data-range="all">全部已归档</button>
-        </div>
         <label class="toggle">
-          <input type="checkbox" id="historyShowAllToggle" />
-          <span>展开全部历史行（默认仅达标）</span>
+          <input type="checkbox" id="showAllToggle" />
+          <span>展开完整监视清单日档（默认仅达标）</span>
         </label>
-        <button type="button" id="historyLoadBtn">查询历史</button>
-        <button type="button" class="ghost" id="historyExportBtn">导出 CSV</button>
-        <span class="hint" id="historyChannelHint"></span>
-      </div>
-      <p class="hint loading-hint" id="historyLoading" hidden>历史加载中…</p>
-      <div class="history-summary" id="historySummary"></div>
-      <div class="table-wrap sticky-table history-detail-wrap" id="historyDetailWrap">
-        <table id="historyTable">
-          <thead id="historyTableHead">
+        <p class="hint" id="itemCount"></p>
+        <p class="hint loading-hint" id="dayLoading" hidden>加载中…</p>
+      </section>
+
+      <section class="table-wrap sticky-table" id="dayTableWrap">
+        <table id="limitTable">
+          <thead id="dayTableHead">
             <tr>
-              <th>日期</th>
-              <th>代码</th>
-              <th>名称</th>
-              <th>指数类型</th>
-              <th>申购状态</th>
-              <th>日累计限额</th>
-              <th>抓取时间</th>
+              <th data-key="fund_code">代码</th>
+              <th data-key="fund_name">名称</th>
+              <th data-key="index_type">指数类型</th>
+              <th data-key="status_raw">申购状态</th>
+              <th data-key="limit_sort_amount">日累计限额</th>
+              <th data-key="mgr_fee">管理费</th>
+              <th data-key="total_fee">综合费</th>
+              <th data-key="sharpe_3y">3年夏普</th>
+              <th data-key="track_error">跟踪误差</th>
+              <th data-key="fetched_at">抓取时间</th>
             </tr>
           </thead>
-          <tbody id="historyTableBody">
-            <tr><td colspan="7" class="empty">选择区间后加载历史明细</td></tr>
+          <tbody id="tableBody">
+            <tr><td colspan="10" class="empty">正在加载…</td></tr>
           </tbody>
         </table>
-      </div>
+      </section>
+
+      <section class="history-panel">
+        <div class="history-head">
+          <h2>历史达标明细</h2>
+          <p class="hint">按当前页签渠道查询；点击某日可筛选下方明细，不改变上方业务日。</p>
+        </div>
+        <div class="history-controls">
+          <label class="field">
+            <span>从</span>
+            <input id="historyFrom" type="date" />
+          </label>
+          <label class="field">
+            <span>到</span>
+            <input id="historyTo" type="date" />
+          </label>
+          <div class="history-shortcuts" role="group" aria-label="历史区间快捷">
+            <button type="button" class="ghost" data-range="30">近 30 日</button>
+            <button type="button" class="ghost" data-range="90">近 90 日</button>
+            <button type="button" class="ghost" data-range="all">全部已归档</button>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="historyShowAllToggle" />
+            <span>展开全部历史行（默认仅达标）</span>
+          </label>
+          <button type="button" id="historyLoadBtn">查询历史</button>
+          <button type="button" class="ghost" id="historyExportBtn">导出 CSV</button>
+          <span class="hint" id="historyChannelHint"></span>
+        </div>
+        <p class="hint loading-hint" id="historyLoading" hidden>历史加载中…</p>
+        <div class="history-summary" id="historySummary"></div>
+        <div class="table-wrap sticky-table history-detail-wrap" id="historyDetailWrap">
+          <table id="historyTable">
+            <thead id="historyTableHead">
+              <tr>
+                <th>日期</th>
+                <th>代码</th>
+                <th>名称</th>
+                <th>指数类型</th>
+                <th>申购状态</th>
+                <th>日累计限额</th>
+                <th>管理费</th>
+                <th>3年夏普</th>
+                <th>跟踪误差</th>
+                <th>抓取时间</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody">
+              <tr><td colspan="10" class="empty">选择区间后加载历史明细</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <section id="quadrantView" class="quadrant-view" hidden>
+      <section class="summary-cards" id="quadSummaryCards">
+        <article class="card card-ok">
+          <p class="card-label">可买达标母基金</p>
+          <p class="card-value" id="qCardBuyable">—</p>
+          <p class="card-hint" id="qCardChannelHint">按当前渠道最新归档日聚合</p>
+        </article>
+        <article class="card card-ok">
+          <p class="card-label">低费可买 (管理费 ≤0.50%)</p>
+          <p class="card-value" id="qCardLowFee">—</p>
+          <p class="card-hint">低费率 + 今日开放达标</p>
+        </article>
+        <article class="card card-muted">
+          <p class="card-label">不足阈值 / 暂停</p>
+          <p class="card-value" id="qCardPaused">—</p>
+          <p class="card-hint">适合提前收藏蹲放开</p>
+        </article>
+        <article class="card">
+          <p class="card-label">质量指标更新</p>
+          <p class="card-value card-value-sm" id="qCardMetricsMeta">—</p>
+          <p class="card-hint" id="qCardMetricsSource">点击下方「维护」可在线刷新</p>
+        </article>
+      </section>
+
+      <section class="quadrant-controls">
+        <label class="field">
+          <span>图表视角</span>
+          <select id="qModeSelect">
+            <option value="sharpe_3y">费率 × 近3年夏普（左上更优）</option>
+            <option value="sharpe_1y">费率 × 近1年夏普（左上更优）</option>
+            <option value="track_error">费率 × 跟踪误差（左下更优）</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>横轴费率</span>
+          <select id="qFeeSelect">
+            <option value="mgr_fee">管理费率</option>
+            <option value="base_total_fee">综合费(管+托)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>指数赛道</span>
+          <select id="qIndexSelect">
+            <option value="all">全部（标普500 + 纳指100）</option>
+            <option value="sp500">仅标普500（含等权）</option>
+            <option value="ndx100">仅纳斯达克100</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>可买状态</span>
+          <select id="qStatusSelect">
+            <option value="all">全部母基金</option>
+            <option value="qualifying">仅今日可买(达标)</option>
+            <option value="paused_or_low">仅暂停 / 不足阈值</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>气泡着色</span>
+          <select id="qColorSelect">
+            <option value="status">按今日可买状态</option>
+            <option value="index">按指数赛道</option>
+          </select>
+        </label>
+        <p class="hint" id="qAsOfDateLabel">—</p>
+      </section>
+
+      <section class="quadrant-chart-card" id="quadrantChartCard">
+        <div class="quadrant-chart-head">
+          <div>
+            <h2 id="qChartTitle">四象限散点：管理费率 vs 近3年夏普比率</h2>
+            <p class="hint" id="qChartSubtitle">气泡大小代表基金规模；点击气泡可在下方横评表高亮定位</p>
+          </div>
+          <div class="q-legend" id="qLegend"></div>
+        </div>
+        <div class="quadrant-chart-wrap" id="quadrantChartWrap">
+          <svg id="quadrantSvg" viewBox="0 0 920 440" role="img" aria-label="被动美股QDII四象限选基散点图"></svg>
+          <div class="q-tooltip" id="qTooltip" hidden></div>
+        </div>
+      </section>
+
+      <section class="table-wrap sticky-table" id="quadrantTableWrap">
+        <table id="quadrantTable">
+          <thead id="quadrantTableHead">
+            <tr>
+              <th data-qkey="mother_code">母代码</th>
+              <th data-qkey="fund_name">基金名称</th>
+              <th data-qkey="index_type">指数</th>
+              <th data-qkey="best_limit_sort_amount">今日最优限额</th>
+              <th data-qkey="mgr_fee">管理费</th>
+              <th data-qkey="base_total_fee">管+托</th>
+              <th data-qkey="sharpe_3y">3年夏普</th>
+              <th data-qkey="sharpe_1y">1年夏普</th>
+              <th data-qkey="track_error">跟踪误差</th>
+              <th data-qkey="scale_yi">规模</th>
+              <th data-qkey="composite_score">综合分</th>
+            </tr>
+          </thead>
+          <tbody id="quadrantTableBody">
+            <tr><td colspan="11" class="empty">切换到「四象限选基」后加载…</td></tr>
+          </tbody>
+        </table>
+      </section>
     </section>
 
     <details class="maintain-panel">
-      <summary>维护（抓取东财 / 导入安鑫乐 CSV / 编辑监视清单）</summary>
+      <summary>维护（抓取东财 / 导入安鑫乐 CSV / 刷新 F10 指标 / 编辑监视清单）</summary>
       <div class="maintain-body">
-        <section class="actions">
+        <section class="actions actions-3">
           <div class="action-block">
             <button type="button" id="fetchEmBtn">抓取今日东财</button>
             <p class="hint">写入渠道恒为「东财」。漏抓交易日无法回补；同日重跑只覆盖该日东财。</p>
@@ -161,6 +285,11 @@
             <button type="button" id="importBtn">开始导入</button>
             <p class="hint">导入行渠道恒为「安鑫乐」，不会写入东财。优先采用官方计算列。</p>
             <p class="action-status" id="importStatus"></p>
+          </div>
+          <div class="action-block">
+            <button type="button" id="refreshMetricsBtn">刷新 F10 指标</button>
+            <p class="hint">在线更新 24 只母基金的管理费、夏普率与跟踪误差，写入本地 <code>data/fund_metrics.json</code>。</p>
+            <p class="action-status" id="refreshMetricsStatus"></p>
           </div>
         </section>
 
@@ -182,6 +311,6 @@
       </div>
     </details>
   </main>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=5"></script>
 </body>
 </html>

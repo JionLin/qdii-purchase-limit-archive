@@ -42,6 +42,79 @@ _OFFICIAL_AGENCY_AMOUNT_ALIASES = ("agency_limit_amount", "代销限额金额")
 _OFFICIAL_AGENCY_PAUSED_ALIASES = ("agency_paused", "代销暂停")
 
 
+def _resolve_columns(raw: pd.DataFrame) -> dict[str, Optional[str]]:
+    return {
+        "date": _resolve(raw, _DATE_ALIASES, required=True),
+        "code": _resolve(raw, _CODE_ALIASES, required=True),
+        "name": _resolve(raw, _NAME_ALIASES, required=False),
+        "status": _resolve(raw, _STATUS_ALIASES, required=False),
+        "limit": _resolve(raw, _LIMIT_ALIASES, required=False),
+        "agency_status": _resolve(raw, _AGENCY_STATUS_ALIASES, required=False),
+        "agency_limit": _resolve(raw, _AGENCY_LIMIT_ALIASES, required=False),
+        "direct_status": _resolve(raw, _DIRECT_STATUS_ALIASES, required=False),
+        "direct_limit": _resolve(raw, _DIRECT_LIMIT_ALIASES, required=False),
+        "url": _resolve(raw, _URL_ALIASES, required=False),
+        "fetched": _resolve(raw, _FETCHED_ALIASES, required=False),
+        "index": _resolve(raw, _INDEX_ALIASES, required=False),
+        "official_limit_amount": _resolve(raw, _OFFICIAL_LIMIT_AMOUNT_ALIASES, required=False),
+        "official_is_open": _resolve(raw, _OFFICIAL_IS_OPEN_ALIASES, required=False),
+        "official_meets": _resolve(raw, _OFFICIAL_MEETS_ALIASES, required=False),
+        "official_agency_amount": _resolve(raw, _OFFICIAL_AGENCY_AMOUNT_ALIASES, required=False),
+        "official_agency_paused": _resolve(raw, _OFFICIAL_AGENCY_PAUSED_ALIASES, required=False),
+    }
+
+
+def _cell(item: pd.Series, col: Optional[str], default: object = "") -> object:
+    return item[col] if col else default
+
+
+def _normalize_anxinle_item(
+    item: pd.Series,
+    *,
+    cols: dict[str, Optional[str]],
+    code: str,
+    fund_meta: dict,
+    threshold: float,
+    default_fetched_at: str,
+    source_url: str,
+) -> dict:
+    agency_status = _cell(item, cols["agency_status"], "")
+    agency_limit = _cell(item, cols["agency_limit"], "")
+    fetched_val = str(_cell(item, cols["fetched"], "")).strip() or default_fetched_at
+    url_val = str(_cell(item, cols["url"], "")).strip() or source_url
+    index_val = str(_cell(item, cols["index"], "")).strip() or str(fund_meta.get("index_type") or "")
+    name_val = (
+        str(item[cols["name"]]).strip()
+        if cols["name"]
+        else str(fund_meta.get("fund_name") or "")
+    )
+
+    return normalize_row(
+        as_of_date=_normalize_date(item[cols["date"]]),
+        fund_code=code,
+        fund_name=name_val,
+        status_raw=_cell(item, cols["status"], agency_status),
+        limit_raw=_cell(item, cols["limit"], agency_limit),
+        # 强制安鑫乐导入入口的渠道语义，避免误标
+        source_channel=SOURCE_CHANNEL_AXL,
+        fetched_at=fetched_val,
+        source_api="anxinle_csv_import",
+        source_url=url_val,
+        agency_status=agency_status,
+        agency_limit=agency_limit,
+        direct_status=_cell(item, cols["direct_status"], ""),
+        direct_limit=_cell(item, cols["direct_limit"], ""),
+        index_type=index_val,
+        prefer_agency=True,
+        threshold=threshold,
+        official_limit_amount=_cell(item, cols["official_limit_amount"], None),
+        official_is_open=_cell(item, cols["official_is_open"], None),
+        official_meets_threshold_50=_cell(item, cols["official_meets"], None),
+        official_agency_limit_amount=_cell(item, cols["official_agency_amount"], None),
+        official_agency_paused=_cell(item, cols["official_agency_paused"], None),
+    )
+
+
 def import_anxinle_csv(
     csv_path: Path | str,
     *,
@@ -72,109 +145,28 @@ def import_anxinle_csv(
         }
 
     store = archive or LimitArchive()
-    threshold = threshold_yuan(data_dir=store.data_dir)
+    threshold = threshold_yuan()
     meta = watchlist_meta(data_dir=store.data_dir)
     allowed: Optional[Set[str]] = (
         set(watchlist_codes(data_dir=store.data_dir)) if only_watchlist else None
     )
     default_fetched_at = iso_shanghai()
-
-    date_col = _resolve(raw, _DATE_ALIASES, required=True)
-    code_col = _resolve(raw, _CODE_ALIASES, required=True)
-    name_col = _resolve(raw, _NAME_ALIASES, required=False)
-    status_col = _resolve(raw, _STATUS_ALIASES, required=False)
-    limit_col = _resolve(raw, _LIMIT_ALIASES, required=False)
-    agency_status_col = _resolve(raw, _AGENCY_STATUS_ALIASES, required=False)
-    agency_limit_col = _resolve(raw, _AGENCY_LIMIT_ALIASES, required=False)
-    direct_status_col = _resolve(raw, _DIRECT_STATUS_ALIASES, required=False)
-    direct_limit_col = _resolve(raw, _DIRECT_LIMIT_ALIASES, required=False)
-    channel_col = _resolve(raw, _CHANNEL_ALIASES, required=False)
-    url_col = _resolve(raw, _URL_ALIASES, required=False)
-    fetched_col = _resolve(raw, _FETCHED_ALIASES, required=False)
-    index_col = _resolve(raw, _INDEX_ALIASES, required=False)
-    official_limit_amount_col = _resolve(raw, _OFFICIAL_LIMIT_AMOUNT_ALIASES, required=False)
-    official_is_open_col = _resolve(raw, _OFFICIAL_IS_OPEN_ALIASES, required=False)
-    official_meets_col = _resolve(raw, _OFFICIAL_MEETS_ALIASES, required=False)
-    official_agency_amount_col = _resolve(
-        raw, _OFFICIAL_AGENCY_AMOUNT_ALIASES, required=False
-    )
-    official_agency_paused_col = _resolve(
-        raw, _OFFICIAL_AGENCY_PAUSED_ALIASES, required=False
-    )
+    cols = _resolve_columns(raw)
 
     rows: List[dict] = []
     for _, item in raw.iterrows():
-        code = str(item[code_col]).strip().zfill(6)
+        code = str(item[cols["code"]]).strip().zfill(6)
         if allowed is not None and code not in allowed:
             continue
-        as_of_date = _normalize_date(item[date_col])
-        fund_meta = meta.get(code, {})
-        fund_name = (
-            str(item[name_col]).strip()
-            if name_col
-            else str(fund_meta.get("fund_name") or "")
-        )
-        agency_status = item[agency_status_col] if agency_status_col else ""
-        agency_limit = item[agency_limit_col] if agency_limit_col else ""
-        status_raw = item[status_col] if status_col else agency_status
-        limit_raw = item[limit_col] if limit_col else agency_limit
-        channel = SOURCE_CHANNEL_AXL
-        if channel_col:
-            channel_value = str(item[channel_col]).strip() or SOURCE_CHANNEL_AXL
-            channel = channel_value
-        if channel != SOURCE_CHANNEL_AXL:
-            # 强制安鑫乐导入入口的渠道语义，避免误标
-            channel = SOURCE_CHANNEL_AXL
-
         rows.append(
-            normalize_row(
-                as_of_date=as_of_date,
-                fund_code=code,
-                fund_name=fund_name,
-                status_raw=status_raw,
-                limit_raw=limit_raw,
-                source_channel=channel,
-                fetched_at=(
-                    str(item[fetched_col]).strip()
-                    if fetched_col and str(item[fetched_col]).strip()
-                    else default_fetched_at
-                ),
-                source_api="anxinle_csv_import",
-                source_url=(
-                    str(item[url_col]).strip()
-                    if url_col and str(item[url_col]).strip()
-                    else source_url
-                ),
-                agency_status=agency_status,
-                agency_limit=agency_limit,
-                direct_status=item[direct_status_col] if direct_status_col else "",
-                direct_limit=item[direct_limit_col] if direct_limit_col else "",
-                index_type=(
-                    str(item[index_col]).strip()
-                    if index_col and str(item[index_col]).strip()
-                    else str(fund_meta.get("index_type") or "")
-                ),
-                prefer_agency=True,
+            _normalize_anxinle_item(
+                item,
+                cols=cols,
+                code=code,
+                fund_meta=meta.get(code, {}),
                 threshold=threshold,
-                official_limit_amount=(
-                    item[official_limit_amount_col] if official_limit_amount_col else None
-                ),
-                official_is_open=(
-                    item[official_is_open_col] if official_is_open_col else None
-                ),
-                official_meets_threshold_50=(
-                    item[official_meets_col] if official_meets_col else None
-                ),
-                official_agency_limit_amount=(
-                    item[official_agency_amount_col]
-                    if official_agency_amount_col
-                    else None
-                ),
-                official_agency_paused=(
-                    item[official_agency_paused_col]
-                    if official_agency_paused_col
-                    else None
-                ),
+                default_fetched_at=default_fetched_at,
+                source_url=source_url,
             )
         )
 

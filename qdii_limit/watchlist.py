@@ -89,14 +89,13 @@ def watchlist_meta(path: Path | None = None, *, data_dir: Path | None = None) ->
     return meta
 
 
-def threshold_yuan(path: Path | None = None, *, data_dir: Path | None = None) -> float:
-    """读取金额阈值。
+def threshold_yuan(path: Path | None = None) -> float:
+    """读取金额阈值；只读已提交的 config/watchlist.yaml，不受本地覆盖影响。
 
-    @param path: 配置路径
-    @param data_dir: 归档目录（仅 path 为空时生效）
+    @param path: 配置路径，默认 config/watchlist.yaml
     @return: 阈值（元）
     """
-    data = load_watchlist(path, data_dir=data_dir)
+    data = load_watchlist(path or DEFAULT_WATCHLIST_PATH)
     value = data.get("threshold_yuan", DEFAULT_THRESHOLD_YUAN)
     return float(value)
 
@@ -150,7 +149,6 @@ def save_local_watchlist_codes(
         )
 
     payload = {
-        "threshold_yuan": float(committed.get("threshold_yuan", DEFAULT_THRESHOLD_YUAN)),
         "excluded_codes": list(committed.get("excluded_codes") or []),
         "funds": funds,
         "_note": "本地覆盖文件（gitignore）。优先于 config/watchlist.yaml；删除本文件即回退默认清单。",

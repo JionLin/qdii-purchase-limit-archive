@@ -3,7 +3,9 @@
 # 可直接编辑本文件；代码侧以 fund_code 为准。
 # fund_name 多数来自东财 fund_purchase_em；161125/161130 当前可能不在东财表中，保留清单代码。
 
-threshold_yuan: 50
+# 申购金额阈值（元，含等号）：开放且限额 >= 该值（或不限）记为达标。
+# 全局口径，仅在本文件修改；data/watchlist.local.yaml 不覆盖该值。
+threshold_yuan: 10
 funds:
 - fund_code: '019172'
   fund_name: 摩根纳斯达克100指数(QDII)人民币A

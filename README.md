@@ -12,7 +12,7 @@
 | **安鑫乐** | 公告向历史页导入。代销/直销可能分列；主口径取**代销**。出现「**代销暂停**」视为不可申购。 |
 
 **两种来源不是同一口径，禁止静默混用。** 每一行归档都必须带可见的 `source_channel`；查询结果也会展示渠道。  
-「不限 / 无限额」视为满足金额阈值；阈值默认 **≥ 50 元（含 50）**。直销限额不是东财行的主口径。
+「不限 / 无限额」视为满足金额阈值；阈值由 `config/watchlist.yaml` 的 `threshold_yuan` 配置，当前为 **≥ 10 元（含 10）**；本地覆盖文件不改该值。直销限额不是东财行的主口径。
 
 东财历史**无法事后回补**：漏抓的交易日即永久缺失。建议在交易日晚上（源站通常已刷新后）跑一次 `fetch`。
 
@@ -46,7 +46,7 @@ uvicorn qdii_limit.web:app --host 127.0.0.1 --port 18766
 
 页面读写与 CLI **同一归档目录**（`data/daily_limits.csv` / `data/daily_limits.sqlite3`），渠道切换为「东财 / 安鑫乐」页签，**不会**混算两渠道合计。CLI 语义不变，命令仍可照常使用。
 
-日常路径：页签 → 摘要卡片 → 当日表 → **历史达标明细表**（基金×日期；上方保留每日摘要，点击某日筛选明细而不只改业务日）。默认历史区间为该渠道**全部已归档**范围，并提供「近 30 / 90 日 / 全部已归档」；默认仅达标，可展开全部历史行。抓取东财 / 导入 CSV / 编辑监视清单收纳在折叠的「维护」区。
+日常路径：页签（东财 / 安鑫乐）→ 视图切换（`每日限额 & 历史` / `四象限选基`）→ 摘要卡片 → 当日表（含管理费、综合费、3年夏普、跟踪误差）→ **历史达标明细表**（基金×日期；上方保留每日摘要，点击某日筛选明细而不只改业务日）。默认历史区间为该渠道**全部已归档**范围，并提供「近 30 / 90 日 / 全部已归档」；默认仅达标，可展开全部历史行。在「四象限选基」中可按**费率 × 夏普 / 跟踪误差**交互对比 24 只被动美股母基金，并与当前渠道最新归档限额实时联动。抓取东财 / 导入 CSV / 刷新 F10 指标 / 编辑监视清单收纳在折叠的「维护」区。
 
 监视清单：页面「保存本地覆盖」写入 **`data/watchlist.local.yaml`（gitignore）**，优先于已提交的 `config/watchlist.yaml`；删除本地覆盖文件即回退默认 57 码。请勿随手改仓库内的 `config/watchlist.yaml`，除非有意提交清单变更。
 
@@ -86,7 +86,7 @@ python -m qdii_limit query --from 2026-07-21 --to 2026-12-01 --channel 安鑫乐
 python -m qdii_limit query --json
 ```
 
-条件：`is_open` 且 `meets_threshold_50`（不限 或 限额 ≥ 50）。输出含 `source_channel`。
+条件：`is_open` 且 `meets_threshold_50`（不限 或 限额 ≥ `threshold_yuan`）。输出含 `source_channel`。
 
 ### 4. 查看监视清单
 
@@ -95,6 +95,14 @@ python -m qdii_limit list-watchlist
 ```
 
 清单在 `config/watchlist.yaml`，可自行增删。默认**不含** `017436` / `017437`（主动/增强）与场内 ETF（如 `513100`）。`096001` / `008401` 为标普500**等权**，已在清单中标注 `index_type`。
+
+### 5. 刷新基金质量指标（管理费 / 夏普率 / 跟踪误差）
+
+```bash
+python -m qdii_limit refresh-metrics
+```
+
+仓库内置 `config/fund_metrics_seed.json`（24 只被动标普 500 / 纳指 100 母基金基线指标，覆盖全部 57 只份额）；执行 `refresh-metrics` 或点击页面「维护 → 刷新 F10 指标」会在线抓取东财 F10 页面（`jjfl` / `tsdata` / `jbgk`）并原子写入 `data/fund_metrics.json`（gitignore，优先于基线）。
 
 ## Mac 上建议的每日抓取
 
@@ -129,12 +137,13 @@ python -m qdii_limit --data-dir data/sample_archive import-anxinle samples/anxin
 ## 目录
 
 ```
-config/watchlist.yaml     # 57 码监视清单（仓库默认）
-qdii_limit/               # CLI、归档逻辑与 web 入口
-static/                   # 本地可视化页前端
-tests/                    # 离线 pytest
-data/                     # 本地归档 + watchlist.local.yaml（gitignore）
-samples/                  # 安鑫乐导入样例
+config/watchlist.yaml          # 57 码监视清单（仓库默认）
+config/fund_metrics_seed.json  # 24 只被动母基金费率/夏普/跟踪误差基线快照
+qdii_limit/                    # CLI、归档逻辑、F10 指标与 web 入口
+static/                        # 本地可视化页前端（含四象限 SVG 图）
+tests/                         # 离线 pytest
+data/                          # 本地归档 + watchlist.local.yaml + fund_metrics.json（gitignore）
+samples/                       # 安鑫乐导入样例
 ```
 
 ## 核心字段
