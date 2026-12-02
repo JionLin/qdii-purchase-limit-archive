@@ -12,7 +12,7 @@
 | **安鑫乐** | 公告向历史页导入。代销/直销可能分列；主口径取**代销**。出现「**代销暂停**」视为不可申购。 |
 
 **两种来源不是同一口径，禁止静默混用。** 每一行归档都必须带可见的 `source_channel`；查询结果也会展示渠道。  
-「不限 / 无限额」视为满足金额阈值；阈值默认 **≥ 50 元（含 50）**。直销限额不是东财行的主口径。
+「不限 / 无限额」视为满足金额阈值；阈值由 `config/watchlist.yaml` 的 `threshold_yuan` 配置，当前为 **≥ 10 元（含 10）**；本地覆盖文件不改该值。直销限额不是东财行的主口径。
 
 东财历史**无法事后回补**：漏抓的交易日即永久缺失。建议在交易日晚上（源站通常已刷新后）跑一次 `fetch`。
 
@@ -86,7 +86,7 @@ python -m qdii_limit query --from 2026-07-21 --to 2026-12-01 --channel 安鑫乐
 python -m qdii_limit query --json
 ```
 
-条件：`is_open` 且 `meets_threshold_50`（不限 或 限额 ≥ 50）。输出含 `source_channel`。
+条件：`is_open` 且 `meets_threshold_50`（不限 或 限额 ≥ `threshold_yuan`）。输出含 `source_channel`。
 
 ### 4. 查看监视清单
 

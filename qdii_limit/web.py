@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import logging
 import tempfile
+import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -16,13 +19,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from qdii_limit.constants import SOURCE_CHANNEL_EM
-from qdii_limit.fetch_em import snapshot_watchlist
+from qdii_limit.fetch_em import fetch_today_if_missing, snapshot_watchlist
 from qdii_limit.import_anxinle import import_anxinle_csv
 from qdii_limit.store import LimitArchive
 from qdii_limit.timeutil import today_shanghai
 from qdii_limit.watchlist import (
     resolve_watchlist_path,
     save_local_watchlist_codes,
+    threshold_yuan,
     watchlist_codes,
     watchlist_meta,
     watchlist_source,
@@ -57,6 +61,28 @@ class FetchPayload(BaseModel):
     as_of_date: Optional[str] = None
 
 
+def start_startup_fetch_em(archive: LimitArchive) -> None:
+    """后台线程执行启动抓取：当天无东财归档才抓取，失败只记日志。
+
+    @param archive: 归档对象
+    @return: 无
+    """
+
+    def run_startup_fetch() -> None:
+        try:
+            result = fetch_today_if_missing(archive)
+        except Exception:  # noqa: BLE001 - 启动抓取失败不影响页面服务
+            LOGGER.exception("startup fetch-em failed")
+            return
+        if result is None:
+            LOGGER.info("startup fetch-em skipped: today already archived")
+            return
+        written, day = result
+        LOGGER.info("startup fetch-em wrote %s rows for %s", written, day)
+
+    threading.Thread(target=run_startup_fetch, name="startup-fetch-em", daemon=True).start()
+
+
 def create_app(data_dir: Path | None = None) -> FastAPI:
     """创建 FastAPI 应用。
 
@@ -64,7 +90,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @return: FastAPI 实例
     """
     archive = LimitArchive(data_dir)
-    app = FastAPI(title="QDII OTC Purchase Limit Archive", version="0.1.0")
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        start_startup_fetch_em(archive)
+        yield
+
+    app = FastAPI(title="QDII OTC Purchase Limit Archive", version="0.1.0", lifespan=lifespan)
 
     if STATIC_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -284,6 +316,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             "channels": ["东财", "安鑫乐"],
             "modes": [MODE_THRESHOLD, MODE_ALL],
             "timezone": "Asia/Shanghai",
+            "threshold_yuan": threshold_yuan(),
             "archive_ranges": {
                 "东财": archive_date_range(archive, source_channel="东财"),
                 "安鑫乐": archive_date_range(archive, source_channel="安鑫乐"),

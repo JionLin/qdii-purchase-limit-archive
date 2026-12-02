@@ -47,7 +47,7 @@ def snapshot_watchlist(
     store = archive or LimitArchive()
     codes = watchlist_codes(data_dir=store.data_dir)
     meta = watchlist_meta(data_dir=store.data_dir)
-    threshold = threshold_yuan(data_dir=store.data_dir)
+    threshold = threshold_yuan()
     fetched_at = iso_shanghai()
 
     raw = (fetch_func or default_fetch_purchase_em)()
@@ -115,6 +115,37 @@ def snapshot_watchlist(
         source_channel=SOURCE_CHANNEL_EM,
     )
     return written, day
+
+
+def has_em_snapshot_for_day(archive: LimitArchive, as_of_date: str) -> bool:
+    """判断某业务日是否已有东财归档行。
+
+    @param archive: 归档对象
+    @param as_of_date: 业务日 YYYY-MM-DD
+    @return: 已存在东财行时为 True
+    """
+    df = archive.read_all()
+    if df.empty:
+        return False
+    is_same_day_em = (df["as_of_date"] == as_of_date) & (df["source_channel"] == SOURCE_CHANNEL_EM)
+    return bool(is_same_day_em.any())
+
+
+def fetch_today_if_missing(
+    archive: LimitArchive,
+    *,
+    fetch_func: Optional[FetchFunc] = None,
+) -> Optional[tuple[int, str]]:
+    """若上海今日尚无东财归档则抓取一次，已有则跳过。
+
+    @param archive: 归档对象
+    @param fetch_func: 可注入的拉取函数（测试用）
+    @return: 未跳过时为 (写入行数, 业务日)；已跳过时为 None
+    """
+    today = today_shanghai()
+    if has_em_snapshot_for_day(archive, today):
+        return None
+    return snapshot_watchlist(as_of_date=today, fetch_func=fetch_func, archive=archive)
 
 
 def _find_column(df: pd.DataFrame, candidates: tuple[str, ...]) -> str:

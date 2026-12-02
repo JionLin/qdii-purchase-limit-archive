@@ -51,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     query_parser = sub.add_parser(
         "query",
-        help="查询开放且限额>=50（或不限）的基金日，展示 source_channel",
+        help="查询开放且限额>=threshold_yuan（或不限）的基金日，展示 source_channel",
     )
     query_parser.add_argument("--from", dest="date_from", default=None)
     query_parser.add_argument("--to", dest="date_to", default=None)

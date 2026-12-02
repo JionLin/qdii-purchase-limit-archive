@@ -38,13 +38,13 @@ def test_limit_exactly_50_open_true() -> None:
     assert row["meets_threshold_50"] is True
 
 
-def test_limit_10_open_false() -> None:
+def test_limit_9_below_default_threshold_false() -> None:
     row = normalize_row(
         as_of_date="2026-12-01",
         fund_code="019172",
         fund_name="demo",
         status_raw="限大额",
-        limit_raw="10",
+        limit_raw="9",
         source_channel="东财",
         fetched_at="2026-12-01T20:00:00+08:00",
     )

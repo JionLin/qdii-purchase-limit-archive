@@ -11,7 +11,7 @@ SOURCE_URL_EM = "https://fund.eastmoney.com/Fund_sgzt_bzdm.html"
 # 东财「无限额」在 AkShare 中常被解析为极大浮点数
 EM_UNLIMITED_AMOUNT_THRESHOLD = 1.0e10
 
-DEFAULT_THRESHOLD_YUAN = 50.0
+DEFAULT_THRESHOLD_YUAN = 10.0
 
 TZ_SHANGHAI = "Asia/Shanghai"
 

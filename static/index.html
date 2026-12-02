@@ -40,7 +40,7 @@
       <article class="card card-ok">
         <p class="card-label">开放且限额达标</p>
         <p class="card-value" id="cardOpenOk">—</p>
-        <p class="card-hint">可申购且 ≥50 元 / 不限</p>
+        <p class="card-hint">可申购且 ≥<span id="cardThreshold">—</span> 元 / 不限</p>
       </article>
       <article class="card card-warn">
         <p class="card-label">开放但限额不足</p>
@@ -81,11 +81,11 @@
       <table id="limitTable">
         <thead id="dayTableHead">
           <tr>
-            <th data-key="fund_code" class="sorted-asc">代码</th>
+            <th data-key="fund_code">代码</th>
             <th data-key="fund_name">名称</th>
             <th data-key="index_type">指数类型</th>
             <th data-key="status_raw">申购状态</th>
-            <th data-key="limit_display">日累计限额</th>
+            <th data-key="limit_sort_amount">日累计限额</th>
             <th data-key="fetched_at">抓取时间</th>
           </tr>
         </thead>
@@ -182,6 +182,6 @@
       </div>
     </details>
   </main>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=2"></script>
 </body>
 </html>

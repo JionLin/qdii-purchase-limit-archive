@@ -5,7 +5,7 @@
     mode: "threshold",
     query: "",
     items: [],
-    sortKey: "fund_code",
+    sortKey: "priority_rank",
     sortDir: "asc",
     today: "",
     archiveRanges: {
@@ -25,6 +25,7 @@
     lastFetchedAt: document.getElementById("lastFetchedAt"),
     watchlistSource: document.getElementById("watchlistSource"),
     cardOpenOk: document.getElementById("cardOpenOk"),
+    cardThreshold: document.getElementById("cardThreshold"),
     cardOpenLow: document.getElementById("cardOpenLow"),
     cardClosed: document.getElementById("cardClosed"),
     cardWatchArchive: document.getElementById("cardWatchArchive"),
@@ -117,7 +118,7 @@
         <th data-key="fund_name">名称</th>
         <th data-key="index_type">指数类型</th>
         <th data-key="status_raw">申购状态</th>
-        <th data-key="limit_display">日累计限额</th>
+        <th data-key="limit_sort_amount">日累计限额</th>
         ${axl ? '<th data-key="agency_limit">代销限额</th><th data-key="direct_limit">直销限额</th>' : ""}
         <th data-key="fetched_at">抓取时间</th>
       </tr>`;
@@ -148,7 +149,7 @@
           state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
         } else {
           state.sortKey = key;
-          state.sortDir = "asc";
+          state.sortDir = key === "limit_sort_amount" ? "desc" : "asc";
         }
         syncSortHeaders();
         renderTable();
@@ -173,7 +174,7 @@
       const av = a[key];
       const bv = b[key];
       if (av === bv) {
-        return 0;
+        return (a.priority_rank || 0) - (b.priority_rank || 0);
       }
       if (av === null || av === undefined || av === "") {
         return 1;
@@ -655,6 +656,9 @@
         state.asOfDate = meta.today || "";
         if (meta.archive_ranges) {
           state.archiveRanges = meta.archive_ranges;
+        }
+        if (meta.threshold_yuan !== undefined) {
+          els.cardThreshold.textContent = String(meta.threshold_yuan);
         }
       }
     } catch (_err) {

@@ -9,6 +9,7 @@ from typing import Iterable, List, Optional, Sequence
 import pandas as pd
 
 from qdii_limit.constants import ARCHIVE_CSV_NAME, ARCHIVE_SQLITE_NAME, CORE_COLUMNS
+from qdii_limit.normalize import meets_threshold
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATA_DIR = REPO_ROOT / "data"
@@ -147,6 +148,29 @@ class LimitArchive:
                 source_channel=str(source_channel),
             )
         return total
+
+    def recompute_meets_threshold(self, threshold: float) -> int:
+        """按给定阈值重算全部行的 meets_threshold_50 并整体写回（CSV + SQLite）。
+
+        @param threshold: 金额阈值（元，含等号）
+        @return: 重算行数
+        """
+        df = self.read_all()
+        if df.empty:
+            return 0
+        df["meets_threshold_50"] = [
+            meets_threshold(
+                is_open=bool(is_open),
+                limit_amount=None if pd.isna(amount) else float(amount),
+                limit_unlimited=bool(unlimited),
+                threshold=threshold,
+            )
+            for is_open, amount, unlimited in zip(
+                df["is_open"], df["limit_amount"], df["limit_unlimited"]
+            )
+        ]
+        self._write_all(df)
+        return int(len(df))
 
     def _write_all(self, df: pd.DataFrame) -> None:
         ordered = self._coerce_types(df)

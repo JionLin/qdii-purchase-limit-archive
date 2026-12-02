@@ -72,7 +72,7 @@ def import_anxinle_csv(
         }
 
     store = archive or LimitArchive()
-    threshold = threshold_yuan(data_dir=store.data_dir)
+    threshold = threshold_yuan()
     meta = watchlist_meta(data_dir=store.data_dir)
     allowed: Optional[Set[str]] = (
         set(watchlist_codes(data_dir=store.data_dir)) if only_watchlist else None

@@ -9,7 +9,7 @@ from typing import Any, Optional
 
 import pandas as pd
 
-from qdii_limit.constants import SOURCE_CHANNEL_AXL, SOURCE_CHANNEL_EM
+from qdii_limit.constants import EM_UNLIMITED_AMOUNT_THRESHOLD, SOURCE_CHANNEL_AXL, SOURCE_CHANNEL_EM
 from qdii_limit.store import LimitArchive
 from qdii_limit.timeutil import today_shanghai
 from qdii_limit.watchlist import resolve_watchlist_path, watchlist_codes, watchlist_source
@@ -19,6 +19,11 @@ MODE_THRESHOLD = "threshold"
 MODE_ALL = "all"
 EMPTY_NO_ARCHIVE = "no_archive"
 EMPTY_NO_QUALIFYING = "no_qualifying"
+
+STATUS_PRIORITY = {"qualifying": 0, "insufficient": 1, "paused": 2}
+INDEX_TYPE_PRIORITY = ("Nasdaq-100", "S&P 500", "S&P 500 equal-weight")
+UNLIMITED_SORT_AMOUNT = EM_UNLIMITED_AMOUNT_THRESHOLD
+UNKNOWN_SORT_AMOUNT = -1.0
 
 
 def require_channel(source_channel: str) -> str:
@@ -203,18 +208,84 @@ def _row_kind(row: pd.Series, *, agency_paused: bool) -> str:
     return "insufficient"
 
 
+def _limit_sort_amount(row: pd.Series) -> float:
+    """日累计限额的可排序金额：不限最大，未知最小。
+
+    @param row: 归档行
+    @return: 排序用金额（元）
+    """
+    if bool(row.get("limit_unlimited")):
+        return UNLIMITED_SORT_AMOUNT
+    amount = row.get("limit_amount")
+    if amount is None or pd.isna(amount):
+        return UNKNOWN_SORT_AMOUNT
+    return float(amount)
+
+
+def _status_priority(row: pd.Series) -> int:
+    """申购状态优先级：达标 < 不足 < 暂停。
+
+    @param row: 归档行
+    @return: 优先级数字，越小越靠前
+    """
+    kind = _row_kind(row, agency_paused=_agency_paused_flag(row))
+    return STATUS_PRIORITY[kind]
+
+
+def _index_type_priority(index_type: Any) -> int:
+    """指数类型优先级；未列出的类型排在最后。
+
+    @param index_type: 指数类型
+    @return: 优先级数字，越小越靠前
+    """
+    text = str(index_type or "")
+    if text in INDEX_TYPE_PRIORITY:
+        return INDEX_TYPE_PRIORITY.index(text)
+    return len(INDEX_TYPE_PRIORITY)
+
+
+def sort_rows_by_priority(
+    rows: pd.DataFrame,
+    *,
+    by_date_desc: bool = False,
+) -> pd.DataFrame:
+    """按优先级排序：可选日期降序 → 状态分组 → 日累计限额金额降序（不限最前）→ 指数类型 → 基金代码。
+
+    @param rows: 归档行
+    @param by_date_desc: 是否先按 as_of_date 降序（历史明细表使用）
+    @return: 排序后的 DataFrame（索引已重置）
+    """
+    if rows.empty:
+        return rows
+    ordered = rows.copy()
+    ordered["_status_priority"] = ordered.apply(_status_priority, axis=1)
+    ordered["_limit_sort_amount"] = ordered.apply(_limit_sort_amount, axis=1)
+    ordered["_index_priority"] = ordered["index_type"].map(_index_type_priority)
+    by_cols = ["_status_priority", "_limit_sort_amount", "_index_priority", "fund_code"]
+    asc_flags = [True, False, True, True]
+    if by_date_desc:
+        by_cols = ["as_of_date", *by_cols]
+        asc_flags = [False, *asc_flags]
+    ordered = ordered.sort_values(
+        by=by_cols,
+        ascending=asc_flags,
+        kind="mergesort",
+    )
+    return ordered.reset_index(drop=True)
+
+
 def rows_to_table_items(
     rows: pd.DataFrame,
     *,
     mode: str = MODE_THRESHOLD,
     query: str = "",
 ) -> list[dict[str, Any]]:
-    """组装主表行；默认仅达标。
+    """组装主表行；默认仅达标，并附带默认排序序号。
 
     @param rows: 日+渠道行
     @param mode: threshold|all
     @param query: 代码/名称搜索
-    @return: 行字典列表
+    @return: 行字典列表（含 priority_rank、limit_sort_amount）
     """
     if mode not in {MODE_THRESHOLD, MODE_ALL}:
         raise ValueError("mode must be threshold or all")
@@ -231,8 +302,14 @@ def rows_to_table_items(
         name_match = frame["fund_name"].astype(str).str.lower().str.contains(q, regex=False)
         frame = frame[code_match | name_match]
 
-    frame = frame.sort_values(by=["fund_code"], kind="mergesort").reset_index(drop=True)
-    return [_row_to_item(row) for _, row in frame.iterrows()]
+    ordered = sort_rows_by_priority(frame)
+    items: list[dict[str, Any]] = []
+    for rank, (_, row) in enumerate(ordered.iterrows(), start=1):
+        item = _row_to_item(row)
+        item["priority_rank"] = rank
+        item["limit_sort_amount"] = _limit_sort_amount(row)
+        items.append(item)
+    return items
 
 
 def build_day_payload(
@@ -355,12 +432,12 @@ def build_history_payload(
                 )
                 detail = detail[code_match | name_match]
             if not detail.empty:
-                detail = detail.sort_values(
-                    by=["as_of_date", "fund_code"],
-                    ascending=[False, True],
-                    kind="mergesort",
-                ).reset_index(drop=True)
-                items = [_row_to_item(row) for _, row in detail.iterrows()]
+                ordered = sort_rows_by_priority(detail, by_date_desc=True)
+                for rank, (_, row) in enumerate(ordered.iterrows(), start=1):
+                    item = _row_to_item(row)
+                    item["priority_rank"] = rank
+                    item["limit_sort_amount"] = _limit_sort_amount(row)
+                    items.append(item)
             elif mode == MODE_THRESHOLD:
                 empty_kind = EMPTY_NO_QUALIFYING
 
