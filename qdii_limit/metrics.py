@@ -8,13 +8,14 @@ import re
 import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import requests
 from bs4 import BeautifulSoup
 
-from qdii_limit.timeutil import iso_shanghai
+from qdii_limit.timeutil import iso_shanghai, today_shanghai
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_METRICS_SEED_PATH = REPO_ROOT / "config" / "fund_metrics_seed.json"
@@ -75,6 +76,86 @@ def _format_scale(value: Optional[float]) -> str:
     return f"{float(value):.2f}亿"
 
 
+def parse_launch_date(raw: Any) -> Optional[str]:
+    """从官方/种子文本中提取成立日 YYYY-MM-DD；无法识别则返回 None。
+
+    @param raw: 原始成立日字段（可含注释）
+    @return: 规范化日期或 None
+    """
+    if raw is None or isinstance(raw, bool):
+        return None
+    text = str(raw).strip()
+    if not text or text in ("—", "--", "-", "None", "nan", "NaN"):
+        return None
+    iso_match = re.search(r"(20\d{2}|19\d{2})-(\d{2})-(\d{2})", text)
+    if iso_match:
+        candidate = f"{iso_match.group(1)}-{iso_match.group(2)}-{iso_match.group(3)}"
+        try:
+            datetime.strptime(candidate, "%Y-%m-%d")
+            return candidate
+        except ValueError:
+            return None
+    cn_match = re.search(r"(20\d{2}|19\d{2})年(\d{1,2})月(\d{1,2})日", text)
+    if cn_match:
+        candidate = (
+            f"{cn_match.group(1)}-{int(cn_match.group(2)):02d}-{int(cn_match.group(3)):02d}"
+        )
+        try:
+            datetime.strptime(candidate, "%Y-%m-%d")
+            return candidate
+        except ValueError:
+            return None
+    return None
+
+
+def compute_fund_age(
+    launch_raw: Any,
+    *,
+    as_of_date: Optional[str] = None,
+) -> dict[str, Any]:
+    """由官方成立日计算成立年限；缺日期时明确留空，不编造。
+
+    @param launch_raw: 原始成立日
+    @param as_of_date: 业务日 YYYY-MM-DD，默认上海今日
+    @return: launch_date / fund_age_years / fund_age_display
+    """
+    launch = parse_launch_date(launch_raw)
+    empty = {
+        "launch_date": None,
+        "fund_age_years": None,
+        "fund_age_display": "—",
+    }
+    if not launch:
+        return empty
+
+    as_of_text = str(as_of_date or today_shanghai()).strip()
+    try:
+        as_of = datetime.strptime(as_of_text[:10], "%Y-%m-%d").date()
+        start = datetime.strptime(launch, "%Y-%m-%d").date()
+    except ValueError:
+        return empty
+    if as_of < start:
+        return empty
+
+    years = as_of.year - start.year
+    months = as_of.month - start.month
+    days = as_of.day - start.day
+    if days < 0:
+        months -= 1
+    if months < 0:
+        years -= 1
+        months += 12
+
+    day_span = (as_of - start).days
+    age_years = round(day_span / 365.25, 2)
+    display = f"{years}年{months}个月 · {launch}"
+    return {
+        "launch_date": launch,
+        "fund_age_years": age_years,
+        "fund_age_display": display,
+    }
+
+
 def _normalize_mother_record(raw: dict[str, Any]) -> dict[str, Any]:
     mother_code = str(raw.get("mother_code") or raw.get("code") or "").strip().zfill(6)
     siblings = [
@@ -98,11 +179,20 @@ def _normalize_mother_record(raw: dict[str, Any]) -> dict[str, Any]:
     std_3y = _parse_float(raw.get("std_3y"))
     std_1y = _parse_float(raw.get("std_1y"))
     track_error = _parse_float(raw.get("track_error"))
+    track_diff = _parse_float(raw.get("track_diff"))
     scale_yi = _parse_float(raw.get("scale_yi"))
 
     track_error_raw = str(raw.get("track_error_raw") or "").strip()
     if not track_error_raw:
         track_error_raw = _format_pct(track_error)
+
+    track_diff_raw = str(raw.get("track_diff_raw") or "").strip()
+    if not track_diff_raw:
+        track_diff_raw = _format_pct(track_diff) if track_diff is not None else "—"
+    track_diff_label = str(raw.get("track_diff_label") or "").strip()
+    if track_diff is None:
+        track_diff_raw = "—"
+        track_diff_label = ""
 
     scale_raw = str(raw.get("scale_raw") or "").strip()
     if not scale_raw:
@@ -122,9 +212,12 @@ def _normalize_mother_record(raw: dict[str, Any]) -> dict[str, Any]:
         "std_1y": std_1y,
         "track_error": track_error,
         "track_error_raw": track_error_raw,
+        "track_diff": track_diff,
+        "track_diff_raw": track_diff_raw,
+        "track_diff_label": track_diff_label,
         "scale_yi": scale_yi,
         "scale_raw": scale_raw,
-        "launch_date": str(raw.get("launch_date") or "—"),
+        "launch_date": parse_launch_date(raw.get("launch_date")) or "—",
         "manager": str(raw.get("manager") or "—"),
         "comment": str(raw.get("comment") or ""),
     }
@@ -234,11 +327,13 @@ def build_share_metrics_map(
     data_dir: Path | None = None,
     *,
     seed_path: Path | None = None,
+    as_of_date: Optional[str] = None,
 ) -> dict[str, dict[str, Any]]:
     """将母基金质量指标展开为 fund_code -> metrics_dict（覆盖全部份额代码）。
 
     @param data_dir: 归档目录
     @param seed_path: 种子文件路径
+    @param as_of_date: 计算成立年限的业务日，默认上海今日
     @return: 57 码（及任何额外配置）映射
     """
     store = load_metrics_store(data_dir=data_dir, seed_path=seed_path)
@@ -257,7 +352,10 @@ def build_share_metrics_map(
         std_3y = mother.get("std_3y")
         std_1y = mother.get("std_1y")
         track_error = mother.get("track_error")
+        track_diff = mother.get("track_diff")
+        track_diff_label = str(mother.get("track_diff_label") or "").strip()
         scale_yi = mother.get("scale_yi")
+        age = compute_fund_age(mother.get("launch_date"), as_of_date=as_of_date)
         composite_score = compute_composite_score(
             mgr_fee, base_total_fee, sharpe_3y, sharpe_1y, track_error
         )
@@ -286,10 +384,17 @@ def build_share_metrics_map(
                 "std_1y": std_1y,
                 "track_error": track_error,
                 "track_error_raw": mother.get("track_error_raw") or _format_pct(track_error),
+                "track_diff": track_diff,
+                "track_diff_raw": mother.get("track_diff_raw") or (
+                    _format_pct(track_diff) if track_diff is not None else "—"
+                ),
+                "track_diff_label": track_diff_label if track_diff is not None else "",
                 "scale_yi": scale_yi,
                 "scale_raw": mother.get("scale_raw") or _format_scale(scale_yi),
                 "composite_score": composite_score,
-                "launch_date": mother.get("launch_date") or "—",
+                "launch_date": age["launch_date"] or "—",
+                "fund_age_years": age["fund_age_years"],
+                "fund_age_display": age["fund_age_display"],
                 "manager": mother.get("manager") or "—",
                 "comment": mother.get("comment") or "",
                 "mgr_fee_display": _format_pct(mgr_fee),
@@ -300,6 +405,9 @@ def build_share_metrics_map(
                 "sharpe_3y_display": _format_num(sharpe_3y),
                 "sharpe_1y_display": _format_num(sharpe_1y),
                 "track_error_display": _format_pct(track_error),
+                "track_diff_display": (
+                    _format_pct(track_diff) if track_diff is not None else "—"
+                ),
                 "scale_display": _format_scale(scale_yi),
             }
     return result
@@ -320,10 +428,15 @@ def empty_share_metrics() -> dict[str, Any]:
         "std_1y": None,
         "track_error": None,
         "track_error_raw": "—",
+        "track_diff": None,
+        "track_diff_raw": "—",
+        "track_diff_label": "",
         "scale_yi": None,
         "scale_raw": "—",
         "composite_score": None,
         "launch_date": "—",
+        "fund_age_years": None,
+        "fund_age_display": "—",
         "manager": "—",
         "comment": "",
         "mgr_fee_display": "—",
@@ -334,6 +447,7 @@ def empty_share_metrics() -> dict[str, Any]:
         "sharpe_3y_display": "—",
         "sharpe_1y_display": "—",
         "track_error_display": "—",
+        "track_diff_display": "—",
         "scale_display": "—",
     }
 
@@ -362,11 +476,37 @@ def parse_jjfl_html(html: str) -> dict[str, Optional[float]]:
     }
 
 
+_TRACK_DIFF_LABEL_PRIORITY = (
+    "累计跟踪偏离度",
+    "日均跟踪偏离度",
+    "年化跟踪偏离度",
+    "跟踪偏离度",
+)
+
+
+def _match_track_diff_label(head: str) -> Optional[str]:
+    """识别官方跟踪偏离字段名；不含跟踪误差。
+
+    @param head: 表格首列文本
+    @return: 规范化标签，未识别则 None
+    """
+    text = str(head or "").strip()
+    if not text or "误差" in text:
+        return None
+    for label in _TRACK_DIFF_LABEL_PRIORITY:
+        if label in text:
+            return label
+    return None
+
+
 def parse_tsdata_html(html: str) -> dict[str, Any]:
     """解析东财 F10 特色数据页 (`tsdata_{code}.html`)。
 
+    跟踪误差与跟踪偏离分列：仅当页面出现官方「跟踪偏离度」类字段时才写入数值，
+    绝不把年化跟踪误差或说明文案里的「偏离」词义推算成偏离值。
+
     @param html: 页面 HTML 文本
-    @return: {"std_1y", "std_3y", "sharpe_1y", "sharpe_3y", "track_error", "track_error_raw"}
+    @return: 夏普/波动/跟踪误差/跟踪偏离等字段
     """
     soup = BeautifulSoup(html or "", "html.parser")
     out: dict[str, Any] = {
@@ -376,7 +516,11 @@ def parse_tsdata_html(html: str) -> dict[str, Any]:
         "sharpe_3y": None,
         "track_error": None,
         "track_error_raw": None,
+        "track_diff": None,
+        "track_diff_raw": None,
+        "track_diff_label": None,
     }
+    pending_annual_te_col = False
     for tr in soup.find_all("tr"):
         cells = [c.get_text(strip=True) for c in tr.find_all(["th", "td"])]
         if not cells:
@@ -385,12 +529,54 @@ def parse_tsdata_html(html: str) -> dict[str, Any]:
         if head == "标准差" and len(cells) >= 4:
             out["std_1y"] = _parse_float(cells[1])
             out["std_3y"] = _parse_float(cells[3])
-        elif head == "夏普比率" and len(cells) >= 4:
+            continue
+        if head == "夏普比率" and len(cells) >= 4:
             out["sharpe_1y"] = _parse_float(cells[1])
             out["sharpe_3y"] = _parse_float(cells[3])
-        elif (
-            len(cells) >= 2
-            and head != "跟踪指数"
+            continue
+
+        diff_label = _match_track_diff_label(head)
+        if diff_label and len(cells) >= 2 and out["track_diff"] is None:
+            for cell in cells[1:]:
+                if "%" in cell or _parse_float(cell) is not None:
+                    val = _parse_float(cell)
+                    if val is not None:
+                        out["track_diff"] = val
+                        out["track_diff_raw"] = cell if "%" in cell else _format_pct(val)
+                        out["track_diff_label"] = diff_label
+                        break
+            continue
+
+        # 现行东财「指数基金指标」表头：跟踪指数 | 年化跟踪误差 | 同类平均跟踪误差
+        if head == "跟踪指数" and any("年化跟踪误差" in c for c in cells):
+            pending_annual_te_col = True
+            continue
+        if pending_annual_te_col and out["track_error"] is None and len(cells) >= 2:
+            pending_annual_te_col = False
+            for cell in cells[1:]:
+                if "%" in cell:
+                    val = _parse_float(cell)
+                    if val is not None:
+                        out["track_error"] = val
+                        out["track_error_raw"] = cell
+                        break
+            continue
+
+        if head in ("跟踪误差", "年化跟踪误差") and len(cells) >= 2:
+            for cell in cells[1:]:
+                if "%" in cell:
+                    val = _parse_float(cell)
+                    if val is not None:
+                        out["track_error"] = val
+                        out["track_error_raw"] = cell
+                        break
+            continue
+
+        if (
+            out["track_error"] is None
+            and len(cells) >= 2
+            and head not in ("跟踪指数",)
+            and "偏离" not in head
             and any(k in head for k in ("标普", "纳斯达克", "指数", "跟踪"))
         ):
             for cell in cells[1:]:
@@ -517,10 +703,20 @@ def fetch_single_mother_metrics(
                 errors_out.append(f"{sib} jjfl: {exc}")
     updated["sales_fee_by_code"] = sales_map
 
-    # 3. 特色数据 tsdata（夏普、标准差、跟踪误差）
+    # 3. 特色数据 tsdata（夏普、标准差、跟踪误差、跟踪偏离）
     try:
         ts_data = parse_tsdata_html(fetcher(f"{_F10_BASE_URL}/tsdata_{code}.html"))
-        for key in ("std_1y", "std_3y", "sharpe_1y", "sharpe_3y", "track_error", "track_error_raw"):
+        for key in (
+            "std_1y",
+            "std_3y",
+            "sharpe_1y",
+            "sharpe_3y",
+            "track_error",
+            "track_error_raw",
+            "track_diff",
+            "track_diff_raw",
+            "track_diff_label",
+        ):
             if ts_data.get(key) is not None:
                 updated[key] = ts_data[key]
     except Exception as exc:  # noqa: BLE001

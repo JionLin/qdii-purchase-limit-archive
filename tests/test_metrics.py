@@ -8,9 +8,11 @@ from qdii_limit import cli
 from qdii_limit.constants import SOURCE_CHANNEL_AXL, SOURCE_CHANNEL_EM
 from qdii_limit.metrics import (
     build_share_metrics_map,
+    compute_fund_age,
     load_metrics_store,
     parse_jbgk_html,
     parse_jjfl_html,
+    parse_launch_date,
     parse_tsdata_html,
     refresh_all_metrics,
 )
@@ -375,3 +377,385 @@ def test_paused_eastmoney_stale_limit_never_displays_or_outranks_buyable(tmp_pat
     assert sorted_by_limit[0]["mother_code"] == "017641"
     assert sorted_by_limit.index(q_by_code["017641"]) < sorted_by_limit.index(q_by_code["016055"])
     assert sorted_by_limit.index(q_by_code["017641"]) < sorted_by_limit.index(q_by_code["017028"])
+
+
+def test_parse_tsdata_tracking_difference_from_official_like_fixture() -> None:
+    """官方字段「累计跟踪偏离度」应被解析，且与跟踪误差区分。"""
+    html = """
+    <table>
+      <tr><th>指标</th><th>近1年</th><th>近2年</th><th>近3年</th></tr>
+      <tr><td>标准差</td><td>22.17%</td><td>21.10%</td><td>20.62%</td></tr>
+      <tr><td>夏普比率</td><td>-0.14</td><td>0.40</td><td>0.56</td></tr>
+      <tr><td>跟踪指数</td><td>纳斯达克100指数</td><td>--</td><td>--</td></tr>
+      <tr><td>跟踪误差</td><td>1.48%</td><td>1.52%</td><td>1.60%</td></tr>
+      <tr><td>累计跟踪偏离度</td><td>-0.82%</td><td>-1.10%</td><td>-1.45%</td></tr>
+    </table>
+    """
+    ts = parse_tsdata_html(html)
+    assert ts["track_error"] == 1.48
+    assert ts["track_diff"] == -0.82
+    assert ts["track_diff_raw"] == "-0.82%"
+    assert ts["track_diff_label"] == "累计跟踪偏离度"
+
+
+def test_parse_tsdata_live_style_has_error_but_no_invented_diff() -> None:
+    """现行东财 tsdata「指数基金指标」表仅有年化跟踪误差时，跟踪偏离必须为空。"""
+    html = """
+    <table class="fxtb">
+      <tr>
+        <th>跟踪指数</th>
+        <th>年化跟踪误差</th>
+        <th>同类平均跟踪误差</th>
+      </tr>
+      <tr>
+        <td>纳斯达克100指数</td>
+        <td>1.48%</td>
+        <td>2.36%</td>
+      </tr>
+    </table>
+    <p>跟踪误差：是跟踪偏离度的标准差的年化值。</p>
+    """
+    ts = parse_tsdata_html(html)
+    assert ts["track_error"] == 1.48
+    assert ts["track_diff"] is None
+    assert ts["track_diff_raw"] in (None, "", "—")
+    assert not ts.get("track_diff_label")
+
+
+def test_missing_track_diff_stays_empty_in_share_map_and_quadrant(tmp_path: Path) -> None:
+    seed = {
+        "updated_at": "2026-12-02T00:00:00+08:00",
+        "source": "seed",
+        "funds": [
+            {
+                "mother_code": "016452",
+                "fund_name": "南方纳斯达克100A",
+                "index_type": "Nasdaq-100",
+                "sibling_codes": ["016453"],
+                "mgr_fee": 0.5,
+                "trust_fee": 0.15,
+                "sales_fee_by_code": {"016452": 0.0, "016453": 0.1},
+                "sharpe_3y": 0.56,
+                "sharpe_1y": -0.14,
+                "std_3y": 20.62,
+                "std_1y": 22.17,
+                "track_error": 1.48,
+                "track_error_raw": "1.48%",
+                "track_diff": None,
+                "scale_yi": 67.0,
+                "scale_raw": "67.00亿元",
+                "launch_date": "2022-11-29",
+                "manager": "张三",
+                "comment": "",
+            }
+        ],
+    }
+    seed_path = tmp_path / "seed.json"
+    seed_path.write_text(__import__("json").dumps(seed, ensure_ascii=False), encoding="utf-8")
+    share_map = build_share_metrics_map(data_dir=tmp_path, seed_path=seed_path)
+    assert share_map["016452"]["track_diff"] is None
+    assert share_map["016452"]["track_diff_display"] == "—"
+    # 不得用跟踪误差冒充跟踪偏离
+    assert share_map["016452"]["track_diff"] != share_map["016452"]["track_error"]
+
+    archive = LimitArchive(tmp_path / "arch")
+    day = "2026-12-02"
+    archive.upsert_day_channel(
+        [
+            _make_row(
+                day=day,
+                code="016452",
+                channel=SOURCE_CHANNEL_EM,
+                status="限大额",
+                limit="10",
+                name="南方纳斯达克100A",
+            )
+        ],
+        as_of_date=day,
+        source_channel=SOURCE_CHANNEL_EM,
+    )
+    # 将自定义 seed 注入：通过覆盖 local metrics
+    local = {
+        "updated_at": seed["updated_at"],
+        "source": "local_override",
+        "funds": seed["funds"],
+    }
+    (archive.data_dir / "fund_metrics.json").write_text(
+        __import__("json").dumps(local, ensure_ascii=False), encoding="utf-8"
+    )
+    client = TestClient(create_app(archive.data_dir))
+    q = client.get("/api/quadrant", params={"channel": SOURCE_CHANNEL_EM})
+    assert q.status_code == 200
+    mother = {m["mother_code"]: m for m in q.json()["items"]}["016452"]
+    assert mother["track_diff"] is None
+    assert mother["track_diff_display"] == "—"
+
+
+def test_quadrant_group_rank_only_compares_same_index_type(tmp_path: Path) -> None:
+    """综合分排名必须在同一 index_type 内，不得跨纳指/标普比较。"""
+    # 覆盖 seed 中已知母基金的质量指标，放大组内差距
+    overrides = {
+        "updated_at": "2026-12-02T00:00:00+08:00",
+        "source": "local_override",
+        "funds": [
+            {
+                "mother_code": "016452",
+                "fund_name": "南方纳斯达克100指数发起(QDII)A",
+                "index_type": "Nasdaq-100",
+                "sibling_codes": ["016453"],
+                "mgr_fee": 0.5,
+                "trust_fee": 0.15,
+                "sales_fee_by_code": {"016452": 0.0, "016453": 0.1},
+                "sharpe_3y": 0.95,
+                "sharpe_1y": 0.50,
+                "track_error": 1.0,
+                "track_diff": None,
+                "scale_yi": 60.0,
+            },
+            {
+                "mother_code": "019513",
+                "fund_name": "永赢纳斯达克100指数发起(QDII)A",
+                "index_type": "Nasdaq-100",
+                "sibling_codes": ["019514"],
+                "mgr_fee": 1.2,
+                "trust_fee": 0.2,
+                "sales_fee_by_code": {"019513": 0.0, "019514": 0.2},
+                "sharpe_3y": 0.05,
+                "sharpe_1y": -0.20,
+                "track_error": 3.0,
+                "track_diff": None,
+                "scale_yi": 3.0,
+            },
+            {
+                "mother_code": "017641",
+                "fund_name": "摩根标普500指数(QDII)A",
+                "index_type": "S&P 500",
+                "sibling_codes": ["017642"],
+                "mgr_fee": 0.8,
+                "trust_fee": 0.2,
+                "sales_fee_by_code": {"017641": 0.0, "017642": 0.2},
+                "sharpe_3y": 0.40,
+                "sharpe_1y": 0.0,
+                "track_error": 1.5,
+                "track_diff": -0.5,
+                "track_diff_raw": "-0.50%",
+                "track_diff_label": "累计跟踪偏离度",
+                "scale_yi": 20.0,
+            },
+        ],
+    }
+    archive = LimitArchive(tmp_path / "group-rank")
+    (archive.data_dir / "fund_metrics.json").write_text(
+        __import__("json").dumps(overrides, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    day = "2026-12-02"
+    archive.upsert_day_channel(
+        [
+            _make_row(
+                day=day,
+                code="016452",
+                channel=SOURCE_CHANNEL_EM,
+                status="限大额",
+                limit="10",
+                name="南方纳斯达克100A",
+            ),
+            _make_row(
+                day=day,
+                code="019513",
+                channel=SOURCE_CHANNEL_EM,
+                status="限大额",
+                limit="10",
+                name="永赢纳斯达克100A",
+            ),
+            _make_row(
+                day=day,
+                code="017641",
+                channel=SOURCE_CHANNEL_EM,
+                status="限大额",
+                limit="10",
+                name="摩根标普500A",
+                index_type="S&P 500",
+            ),
+        ],
+        as_of_date=day,
+        source_channel=SOURCE_CHANNEL_EM,
+    )
+    client = TestClient(create_app(archive.data_dir))
+    body = client.get("/api/quadrant", params={"channel": SOURCE_CHANNEL_EM}).json()
+    assert "index_groups" in body
+    group_types = [g["index_type"] for g in body["index_groups"]]
+    assert "Nasdaq-100" in group_types
+    assert "S&P 500" in group_types
+
+    by_code = {m["mother_code"]: m for m in body["items"]}
+    assert by_code["016452"]["index_type"] == "Nasdaq-100"
+    assert by_code["019513"]["index_type"] == "Nasdaq-100"
+    assert by_code["017641"]["index_type"] == "S&P 500"
+    # 纳指组内：高夏普低费的 016452 应优于 019513
+    assert by_code["016452"]["group_rank"] < by_code["019513"]["group_rank"]
+    # 标普基金组内自有排名，不得与纳指共用一个全局序号轴去比较综合分
+    nasdaq_items = [m for m in body["items"] if m["index_type"] == "Nasdaq-100"]
+    sp_items = [m for m in body["items"] if m["index_type"] == "S&P 500"]
+    nasdaq_ranks = sorted(m["group_rank"] for m in nasdaq_items)
+    sp_ranks = sorted(m["group_rank"] for m in sp_items)
+    assert nasdaq_ranks == list(range(1, len(nasdaq_items) + 1))
+    assert sp_ranks == list(range(1, len(sp_items) + 1))
+    assert by_code["017641"]["group_rank"] >= 1
+    assert by_code["017641"]["track_diff"] == -0.5
+    assert by_code["017641"]["track_diff_label"] == "累计跟踪偏离度"
+
+
+def test_day_history_still_never_mix_dongcai_anxinle_totals(tmp_path: Path) -> None:
+    archive = LimitArchive(tmp_path / "mix")
+    day = "2026-12-02"
+    archive.upsert_day_channel(
+        [
+            _make_row(day=day, code="016452", channel=SOURCE_CHANNEL_EM, status="限大额", limit="50", name="EM-A"),
+            _make_row(day=day, code="016453", channel=SOURCE_CHANNEL_EM, status="限大额", limit="10", name="EM-C"),
+        ],
+        as_of_date=day,
+        source_channel=SOURCE_CHANNEL_EM,
+    )
+    archive.upsert_day_channel(
+        [
+            _make_row(day=day, code="016452", channel=SOURCE_CHANNEL_AXL, status="限大额", limit="100", name="AXL-A"),
+        ],
+        as_of_date=day,
+        source_channel=SOURCE_CHANNEL_AXL,
+    )
+    client = TestClient(create_app(archive.data_dir))
+    em_day = client.get("/api/day", params={"as_of_date": day, "channel": SOURCE_CHANNEL_EM}).json()
+    axl_day = client.get("/api/day", params={"as_of_date": day, "channel": SOURCE_CHANNEL_AXL}).json()
+    assert em_day["source_channel"] == SOURCE_CHANNEL_EM
+    assert axl_day["source_channel"] == SOURCE_CHANNEL_AXL
+    assert all(i["source_channel"] == SOURCE_CHANNEL_EM for i in em_day["items"])
+    assert all(i["source_channel"] == SOURCE_CHANNEL_AXL for i in axl_day["items"])
+    # 摘要不得把两渠道相加：东财 2 行达标/开放合计应大于安鑫乐 1 行
+    assert em_day["summary"]["archived_rows"] == 2
+    assert axl_day["summary"]["archived_rows"] == 1
+    assert (
+        em_day["summary"]["open_meets_threshold"]
+        + em_day["summary"]["open_below_threshold"]
+        + em_day["summary"]["paused_or_closed"]
+        == 2
+    )
+    assert (
+        axl_day["summary"]["open_meets_threshold"]
+        + axl_day["summary"]["open_below_threshold"]
+        + axl_day["summary"]["paused_or_closed"]
+        == 1
+    )
+    em_hist = client.get(
+        "/api/history",
+        params={"date_from": day, "date_to": day, "channel": SOURCE_CHANNEL_EM},
+    ).json()
+    axl_hist = client.get(
+        "/api/history",
+        params={"date_from": day, "date_to": day, "channel": SOURCE_CHANNEL_AXL},
+    ).json()
+    assert all(d["source_channel"] == SOURCE_CHANNEL_EM for d in em_hist["days"])
+    assert all(d["source_channel"] == SOURCE_CHANNEL_AXL for d in axl_hist["days"])
+    assert all(i["source_channel"] == SOURCE_CHANNEL_EM for i in em_hist["items"])
+    assert all(i["source_channel"] == SOURCE_CHANNEL_AXL for i in axl_hist["items"])
+    mixed = client.get("/api/day", params={"as_of_date": day, "channel": "全部"})
+    assert mixed.status_code == 400
+
+
+def test_parse_launch_date_strips_annotation_and_rejects_empty() -> None:
+    assert parse_launch_date("2011-03-23 (15年老基)") == "2011-03-23"
+    assert parse_launch_date("2022年11月29日") == "2022-11-29"
+    assert parse_launch_date("—") is None
+    assert parse_launch_date("") is None
+    assert parse_launch_date(None) is None
+    assert parse_launch_date("not-a-date") is None
+
+
+def test_compute_fund_age_from_launch_date() -> None:
+    age = compute_fund_age("2022-11-29", as_of_date="2026-12-02")
+    assert age is not None
+    assert age["launch_date"] == "2022-11-29"
+    assert age["fund_age_years"] == 4.01 or abs(age["fund_age_years"] - 4.01) < 0.02
+    assert "年" in age["fund_age_display"]
+    assert "2022-11-29" in age["fund_age_display"]
+
+
+def test_missing_launch_date_keeps_fund_age_empty() -> None:
+    age = compute_fund_age("—", as_of_date="2026-12-02")
+    assert age["launch_date"] is None
+    assert age["fund_age_years"] is None
+    assert age["fund_age_display"] == "—"
+
+    share_map = build_share_metrics_map()
+    # seed 中多数为「—」，不得编造年限
+    emptyish = [
+        code
+        for code, metric in share_map.items()
+        if metric.get("launch_date") in (None, "", "—") or metric.get("fund_age_years") is None
+    ]
+    assert emptyish, "expected some funds without official launch age"
+    for code in emptyish[:5]:
+        assert share_map[code]["fund_age_years"] is None
+        assert share_map[code]["fund_age_display"] == "—"
+
+
+def test_quadrant_exposes_fund_age_without_changing_composite(tmp_path: Path) -> None:
+    overrides = {
+        "updated_at": "2026-12-02T00:00:00+08:00",
+        "source": "local_override",
+        "funds": [
+            {
+                "mother_code": "016452",
+                "fund_name": "南方纳斯达克100A",
+                "index_type": "Nasdaq-100",
+                "sibling_codes": ["016453"],
+                "mgr_fee": 0.5,
+                "trust_fee": 0.15,
+                "sales_fee_by_code": {"016452": 0.0, "016453": 0.1},
+                "sharpe_3y": 0.56,
+                "sharpe_1y": -0.14,
+                "track_error": 1.48,
+                "launch_date": "2022-11-29",
+                "manager": "张其思",
+                "scale_yi": 67.0,
+            },
+            {
+                "mother_code": "019513",
+                "fund_name": "无成立日基金",
+                "index_type": "Nasdaq-100",
+                "sibling_codes": [],
+                "mgr_fee": 0.5,
+                "trust_fee": 0.15,
+                "sales_fee_by_code": {"019513": 0.0},
+                "sharpe_3y": 0.56,
+                "sharpe_1y": -0.14,
+                "track_error": 1.48,
+                "launch_date": "—",
+                "scale_yi": 10.0,
+            },
+        ],
+    }
+    archive = LimitArchive(tmp_path / "age")
+    (archive.data_dir / "fund_metrics.json").write_text(
+        __import__("json").dumps(overrides, ensure_ascii=False), encoding="utf-8"
+    )
+    day = "2026-12-02"
+    archive.upsert_day_channel(
+        [
+            _make_row(day=day, code="016452", channel=SOURCE_CHANNEL_EM, status="限大额", limit="10", name="南方纳A"),
+            _make_row(day=day, code="019513", channel=SOURCE_CHANNEL_EM, status="限大额", limit="10", name="无成立日"),
+        ],
+        as_of_date=day,
+        source_channel=SOURCE_CHANNEL_EM,
+    )
+    client = TestClient(create_app(archive.data_dir))
+    body = client.get("/api/quadrant", params={"channel": SOURCE_CHANNEL_EM}).json()
+    by_code = {m["mother_code"]: m for m in body["items"]}
+    assert by_code["016452"]["launch_date"] == "2022-11-29"
+    assert by_code["016452"]["fund_age_years"] is not None
+    assert by_code["016452"]["fund_age_years"] > 3
+    assert "2022-11-29" in by_code["016452"]["fund_age_display"]
+    assert by_code["019513"]["fund_age_years"] is None
+    assert by_code["019513"]["fund_age_display"] == "—"
+    # 成立年限不进入综合分：两只关键质量指标相同则综合分相同
+    assert by_code["016452"]["composite_score"] == by_code["019513"]["composite_score"]

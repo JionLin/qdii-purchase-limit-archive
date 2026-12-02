@@ -24,15 +24,16 @@
       asOfDate: "",
       summary: null,
       items: [],
+      indexGroups: [],
       metricsSource: "",
       metricsUpdatedAt: "",
       mode: "sharpe_3y",
       feeKey: "mgr_fee",
-      indexFilter: "all",
+      indexFilter: "Nasdaq-100",
       statusFilter: "all",
       colorBy: "status",
-      sortKey: "best_limit_sort_amount",
-      sortDir: "desc",
+      sortKey: "group_rank",
+      sortDir: "asc",
       selectedMother: "",
     },
   };
@@ -91,7 +92,7 @@
     qCardMetricsSource: document.getElementById("qCardMetricsSource"),
     qModeSelect: document.getElementById("qModeSelect"),
     qFeeSelect: document.getElementById("qFeeSelect"),
-    qIndexSelect: document.getElementById("qIndexSelect"),
+    qIndexTabs: document.getElementById("qIndexTabs"),
     qStatusSelect: document.getElementById("qStatusSelect"),
     qColorSelect: document.getElementById("qColorSelect"),
     qAsOfDateLabel: document.getElementById("qAsOfDateLabel"),
@@ -111,6 +112,7 @@
     "sharpe_3y",
     "sharpe_1y",
     "scale_yi",
+    "fund_age_years",
     "composite_score",
   ]);
 
@@ -627,14 +629,8 @@
   function filteredQuadrantItems() {
     const q = state.quadrant;
     return q.items.filter((item) => {
-      if (q.indexFilter === "sp500") {
-        if (!String(item.index_type || "").startsWith("S&P 500")) {
-          return false;
-        }
-      } else if (q.indexFilter === "ndx100") {
-        if (item.index_type !== "Nasdaq-100") {
-          return false;
-        }
+      if (q.indexFilter && item.index_type !== q.indexFilter) {
+        return false;
       }
       if (q.statusFilter === "qualifying" && item.best_row_kind !== "qualifying") {
         return false;
@@ -647,6 +643,42 @@
         return false;
       }
       return true;
+    });
+  }
+
+  function renderIndexGroupTabs() {
+    if (!els.qIndexTabs) {
+      return;
+    }
+    const q = state.quadrant;
+    const groups = Array.isArray(q.indexGroups) && q.indexGroups.length
+      ? q.indexGroups
+      : [
+          { index_type: "Nasdaq-100", label: "纳斯达克100", count: 0 },
+          { index_type: "S&P 500", label: "标普500", count: 0 },
+          { index_type: "S&P 500 equal-weight", label: "标普500等权", count: 0 },
+        ];
+    if (!groups.some((g) => g.index_type === q.indexFilter) && groups.length) {
+      q.indexFilter = groups[0].index_type;
+    }
+    els.qIndexTabs.innerHTML = groups
+      .map((group) => {
+        const active = group.index_type === q.indexFilter ? "active" : "";
+        return `<button type="button" class="tab q-index-tab ${active}" role="tab" aria-selected="${
+          active ? "true" : "false"
+        }" data-index-type="${escapeHtml(group.index_type)}">${escapeHtml(
+          group.label || group.index_type
+        )}（${Number(group.count) || 0}）</button>`;
+      })
+      .join("");
+    Array.from(els.qIndexTabs.querySelectorAll(".q-index-tab")).forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.quadrant.indexFilter = btn.dataset.indexType;
+        state.quadrant.selectedMother = "";
+        state.quadrant.sortKey = "group_rank";
+        state.quadrant.sortDir = "asc";
+        renderQuadrantAll();
+      });
     });
   }
 
@@ -723,14 +755,16 @@
       sharpe_3y: "近3年夏普比率",
       sharpe_1y: "近1年夏普比率",
       track_error: "跟踪误差(%)",
+      track_diff: "跟踪偏离(%)",
     };
     const subHintMap = {
-      sharpe_3y: "左上象限为「低费 + 高夏普」黄金区；气泡大小代表基金规模",
-      sharpe_1y: "左上象限为「低费 + 高近1年夏普」区；气泡大小代表基金规模",
-      track_error: "左下象限为「低费 + 低误差」黄金区；气泡大小代表基金规模",
+      sharpe_3y: "仅当前指数组内比较；左上为「低费 + 高夏普」黄金区；气泡大小代表基金规模",
+      sharpe_1y: "仅当前指数组内比较；左上为「低费 + 高近1年夏普」区；气泡大小代表基金规模",
+      track_error: "仅当前指数组内比较；左下为「低费 + 低误差」黄金区；气泡大小代表基金规模",
+      track_diff: "仅当前指数组内比较；跟踪偏离取官方字段，无值不绘制；近原点更贴指数",
     };
-    els.qChartTitle.textContent = `四象限散点：${feeLabel} vs ${yLabelMap[q.mode]}`;
-    els.qChartSubtitle.textContent = subHintMap[q.mode];
+    els.qChartTitle.textContent = `四象限散点：${feeLabel} vs ${yLabelMap[q.mode] || q.mode}`;
+    els.qChartSubtitle.textContent = subHintMap[q.mode] || "";
   }
 
   function showTooltip(event, item) {
@@ -763,6 +797,16 @@
       <div>3年夏普：${escapeHtml(item.sharpe_3y_display)} ｜ 1年夏普：${escapeHtml(
       item.sharpe_1y_display
     )} ｜ 跟踪误差：${escapeHtml(item.track_error_display)}</div>
+      <div>跟踪偏离：${escapeHtml(
+      item.track_diff_display || "—"
+    )}${
+      item.track_diff_label ? `（${escapeHtml(item.track_diff_label)}）` : "（无官方值）"
+    } ｜ 成立年限：${escapeHtml(item.fund_age_display || "—")}</div>
+      <div>组内综合分排名：${
+        item.group_rank !== null && item.group_rank !== undefined
+          ? escapeHtml(String(item.group_rank))
+          : "—"
+      }</div>
       <div>${bestLine}</div>
       <div class="q-share-chips">${sharesHtml}</div>
     `;
@@ -803,7 +847,11 @@
     const plotH = H - M.top - M.bottom;
 
     if (!points.length) {
-      svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#9bb5a8" font-size="14">当前筛选条件下暂无可绘制的指标点（如部分新基金暂无 3 年夏普，可切换至「近1年夏普」或「跟踪误差」）</text>`;
+      const emptyHint =
+        yKey === "track_diff"
+          ? "当前指数组暂无官方跟踪偏离数值（不推算）；可切换跟踪误差或其他视角"
+          : "当前筛选条件下暂无可绘制的指标点（如部分新基金暂无 3 年夏普，可切换至「近1年夏普」或「跟踪误差」）";
+      svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#9bb5a8" font-size="14">${emptyHint}</text>`;
       return;
     }
 
@@ -818,7 +866,14 @@
     const yPad = Math.max(0.12, (yMax - yMin) * 0.16);
     xMin = Math.max(0, Math.floor((xMin - xPad) * 20) / 20);
     xMax = Math.ceil((xMax + xPad) * 20) / 20;
-    yMin = yKey === "track_error" ? Math.max(0, yMin - yPad) : yMin - yPad;
+    const isAbsTrackMetric = yKey === "track_error" || yKey === "track_diff";
+    if (yKey === "track_error") {
+      yMin = Math.max(0, yMin - yPad);
+    } else if (yKey === "track_diff") {
+      yMin = yMin - yPad;
+    } else {
+      yMin = yMin - yPad;
+    }
     yMax = yMax + yPad;
     if (xMax <= xMin) {
       xMax = xMin + 0.5;
@@ -831,24 +886,41 @@
     const toY = (val) => M.top + (1 - (val - yMin) / (yMax - yMin)) * plotH;
 
     const xRef = xKey === "base_total_fee" ? 0.80 : 0.60;
-    const yRef = yKey === "sharpe_3y" ? 0.60 : yKey === "sharpe_1y" ? 0.0 : 1.50;
+    const yRef =
+      yKey === "sharpe_3y" ? 0.60 : yKey === "sharpe_1y" ? 0.0 : yKey === "track_diff" ? 0.0 : 1.50;
 
     const parts = [];
 
     // Golden zone highlight
     const refXClamped = Math.min(Math.max(toX(xRef), M.left), W - M.right);
     const refYClamped = Math.min(Math.max(toY(yRef), M.top), H - M.bottom);
-    if (yKey === "track_error") {
-      // Bottom-left is golden (low fee + low tracking error)
-      parts.push(
-        `<rect x="${M.left}" y="${refYClamped}" width="${Math.max(
-          0,
-          refXClamped - M.left
-        )}" height="${Math.max(0, H - M.bottom - refYClamped)}" fill="rgba(47, 158, 120, 0.09)" />`
-      );
-      parts.push(
-        `<text x="${M.left + 10}" y="${H - M.bottom - 10}" fill="#6fe3b8" font-size="11">黄金区：低费 + 低误差</text>`
-      );
+    if (isAbsTrackMetric) {
+      // For track_error (non-negative): bottom-left. For track_diff (signed): band around 0.
+      if (yKey === "track_error") {
+        parts.push(
+          `<rect x="${M.left}" y="${refYClamped}" width="${Math.max(
+            0,
+            refXClamped - M.left
+          )}" height="${Math.max(0, H - M.bottom - refYClamped)}" fill="rgba(47, 158, 120, 0.09)" />`
+        );
+        parts.push(
+          `<text x="${M.left + 10}" y="${H - M.bottom - 10}" fill="#6fe3b8" font-size="11">黄金区：低费 + 低误差</text>`
+        );
+      } else {
+        const zeroY = toY(0);
+        const halfBand = Math.max(18, Math.abs(toY(0.5) - zeroY));
+        const y1 = Math.max(M.top, zeroY - halfBand);
+        const y2 = Math.min(H - M.bottom, zeroY + halfBand);
+        parts.push(
+          `<rect x="${M.left}" y="${y1}" width="${Math.max(
+            0,
+            refXClamped - M.left
+          )}" height="${Math.max(0, y2 - y1)}" fill="rgba(47, 158, 120, 0.09)" />`
+        );
+        parts.push(
+          `<text x="${M.left + 10}" y="${Math.min(y2 - 8, H - M.bottom - 10)}" fill="#6fe3b8" font-size="11">参考区：低费 + 偏离近 0</text>`
+        );
+      }
     } else {
       // Top-left is golden (low fee + high sharpe)
       parts.push(
@@ -880,7 +952,8 @@
       parts.push(
         `<line x1="${M.left}" y1="${py}" x2="${W - M.right}" y2="${py}" stroke="rgba(232,242,236,0.08)" stroke-width="1" />`
       );
-      const yTickText = yKey === "track_error" ? `${yv.toFixed(2)}%` : yv.toFixed(2);
+      const yTickText =
+        yKey === "track_error" || yKey === "track_diff" ? `${yv.toFixed(2)}%` : yv.toFixed(2);
       parts.push(
         `<text x="${M.left - 8}" y="${py + 4}" text-anchor="end" fill="#9bb5a8" font-size="11">${yTickText}</text>`
       );
@@ -906,7 +979,13 @@
     );
     const xAxisTitle = xKey === "base_total_fee" ? "综合费率（管理+托管）" : "管理费率";
     const yAxisTitle =
-      yKey === "sharpe_3y" ? "近3年夏普比率" : yKey === "sharpe_1y" ? "近1年夏普比率" : "跟踪误差(%)";
+      yKey === "sharpe_3y"
+        ? "近3年夏普比率"
+        : yKey === "sharpe_1y"
+        ? "近1年夏普比率"
+        : yKey === "track_diff"
+        ? "跟踪偏离(%)"
+        : "跟踪误差(%)";
     parts.push(
       `<text x="${M.left + plotW / 2}" y="${H - 12}" text-anchor="middle" fill="#e8f2ec" font-size="12">${xAxisTitle}（越靠左越便宜）</text>`
     );
@@ -1005,6 +1084,10 @@
   function renderQuadrantTable(items) {
     const q = state.quadrant;
     const sorted = sortListBy(items, q.sortKey, q.sortDir, (a, b) => {
+      const rankDiff = (a.group_rank ?? 9999) - (b.group_rank ?? 9999);
+      if (rankDiff !== 0) {
+        return rankDiff;
+      }
       const scoreDiff = (b.composite_score ?? -1) - (a.composite_score ?? -1);
       if (scoreDiff !== 0) {
         return scoreDiff;
@@ -1013,7 +1096,7 @@
     });
     if (!sorted.length) {
       els.quadrantTableBody.innerHTML =
-        '<tr><td colspan="11" class="empty">当前筛选条件下无匹配母基金。</td></tr>';
+        '<tr><td colspan="14" class="empty">当前指数组/筛选条件下无匹配母基金。</td></tr>';
       return;
     }
     els.quadrantTableBody.innerHTML = sorted
@@ -1040,10 +1123,14 @@
             : `<div><strong>${escapeHtml(item.best_code)}</strong> · ${escapeHtml(
                 item.best_limit_display
               )}</div>`;
+        const trackDiffTitle = item.track_diff_label
+          ? escapeHtml(item.track_diff_label)
+          : "无官方跟踪偏离";
         return `
       <tr class="${quadrantRowClass(item)} ${selectedClass}" data-mother="${escapeHtml(
           item.mother_code
         )}">
+        <td>${item.group_rank !== null && item.group_rank !== undefined ? escapeHtml(String(item.group_rank)) : "—"}</td>
         <td>${escapeHtml(item.mother_code)}</td>
         <td title="${escapeHtml(item.comment || "")}">${escapeHtml(item.fund_name)}</td>
         <td>${escapeHtml(item.index_type)}</td>
@@ -1056,6 +1143,8 @@
         <td>${escapeHtml(item.sharpe_3y_display)}</td>
         <td>${escapeHtml(item.sharpe_1y_display)}</td>
         <td>${escapeHtml(item.track_error_display)}</td>
+        <td title="${trackDiffTitle}">${escapeHtml(item.track_diff_display || "—")}</td>
+        <td title="${escapeHtml(item.launch_date || "")}">${escapeHtml(item.fund_age_display || "—")}</td>
         <td>${escapeHtml(item.scale_display)}</td>
         <td>${item.composite_score !== null && item.composite_score !== undefined ? escapeHtml(item.composite_score) : "—"}</td>
       </tr>`;
@@ -1064,6 +1153,7 @@
   }
 
   function renderQuadrantAll() {
+    renderIndexGroupTabs();
     const items = filteredQuadrantItems();
     renderQuadrantHeaderAndCards();
     renderQuadrantLegend();
@@ -1084,11 +1174,20 @@
       state.quadrant.asOfDate = payload.as_of_date || "";
       state.quadrant.summary = payload.summary || {};
       state.quadrant.items = Array.isArray(payload.items) ? payload.items : [];
+      state.quadrant.indexGroups = Array.isArray(payload.index_groups)
+        ? payload.index_groups
+        : [];
       state.quadrant.metricsSource = payload.metrics_source || "";
       state.quadrant.metricsUpdatedAt = payload.metrics_updated_at || "";
+      if (
+        state.quadrant.indexGroups.length &&
+        !state.quadrant.indexGroups.some((g) => g.index_type === state.quadrant.indexFilter)
+      ) {
+        state.quadrant.indexFilter = state.quadrant.indexGroups[0].index_type;
+      }
       renderQuadrantAll();
     } catch (err) {
-      els.quadrantTableBody.innerHTML = `<tr><td colspan="11" class="empty">四象限数据加载失败：${escapeHtml(
+      els.quadrantTableBody.innerHTML = `<tr><td colspan="14" class="empty">四象限数据加载失败：${escapeHtml(
         err.message
       )}</td></tr>`;
     }
@@ -1414,12 +1513,6 @@
   if (els.qFeeSelect) {
     els.qFeeSelect.addEventListener("change", () => {
       state.quadrant.feeKey = els.qFeeSelect.value;
-      renderQuadrantAll();
-    });
-  }
-  if (els.qIndexSelect) {
-    els.qIndexSelect.addEventListener("change", () => {
-      state.quadrant.indexFilter = els.qIndexSelect.value;
       renderQuadrantAll();
     });
   }

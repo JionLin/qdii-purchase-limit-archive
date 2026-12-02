@@ -33,6 +33,11 @@ EMPTY_NO_QUALIFYING = "no_qualifying"
 
 STATUS_PRIORITY = {"qualifying": 0, "insufficient": 1, "paused": 2}
 INDEX_TYPE_PRIORITY = ("Nasdaq-100", "S&P 500", "S&P 500 equal-weight")
+INDEX_TYPE_LABEL_ZH = {
+    "Nasdaq-100": "纳斯达克100",
+    "S&P 500": "标普500",
+    "S&P 500 equal-weight": "标普500等权",
+}
 UNLIMITED_SORT_AMOUNT = EM_UNLIMITED_AMOUNT_THRESHOLD
 UNKNOWN_SORT_AMOUNT = -1.0
 
@@ -222,8 +227,13 @@ def _row_to_item(
         "std_3y": metric["std_3y"],
         "std_1y": metric["std_1y"],
         "track_error": metric["track_error"],
+        "track_diff": metric["track_diff"],
+        "track_diff_label": metric["track_diff_label"],
         "scale_yi": metric["scale_yi"],
         "composite_score": metric["composite_score"],
+        "launch_date": metric["launch_date"],
+        "fund_age_years": metric["fund_age_years"],
+        "fund_age_display": metric["fund_age_display"],
         "mgr_fee_display": metric["mgr_fee_display"],
         "trust_fee_display": metric["trust_fee_display"],
         "sales_fee_display": metric["sales_fee_display"],
@@ -232,6 +242,7 @@ def _row_to_item(
         "sharpe_3y_display": metric["sharpe_3y_display"],
         "sharpe_1y_display": metric["sharpe_1y_display"],
         "track_error_display": metric["track_error_display"],
+        "track_diff_display": metric["track_diff_display"],
         "scale_display": metric["scale_display"],
     }
 
@@ -287,6 +298,70 @@ def _index_type_priority(index_type: Any) -> int:
     if text in INDEX_TYPE_PRIORITY:
         return INDEX_TYPE_PRIORITY.index(text)
     return len(INDEX_TYPE_PRIORITY)
+
+
+def _index_type_label(index_type: Any) -> str:
+    """指数类型中文展示名。
+
+    @param index_type: 指数类型
+    @return: 中文标签
+    """
+    text = str(index_type or "").strip()
+    if not text:
+        return "未标注指数"
+    return INDEX_TYPE_LABEL_ZH.get(text, text)
+
+
+def assign_composite_group_ranks(mothers: list[dict[str, Any]]) -> None:
+    """按 index_type 分组，仅在组内按综合分降序赋予 group_rank（从 1 起）。
+
+    @param mothers: 母基金四象限条目（原地写入 group_rank）
+    @return: None
+    """
+    buckets: dict[str, list[dict[str, Any]]] = {}
+    for mother in mothers:
+        key = str(mother.get("index_type") or "")
+        buckets.setdefault(key, []).append(mother)
+
+    for group in buckets.values():
+        ordered = sorted(
+            group,
+            key=lambda item: (
+                -(
+                    float(item["composite_score"])
+                    if item.get("composite_score") is not None
+                    else -1.0
+                ),
+                str(item.get("mother_code") or ""),
+            ),
+        )
+        for rank, item in enumerate(ordered, start=1):
+            item["group_rank"] = rank
+
+
+def build_index_groups(mothers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """汇总四象限指数分组元数据（用于页签，禁止跨指数混排）。
+
+    @param mothers: 母基金条目
+    @return: 分组列表
+    """
+    counts: dict[str, int] = {}
+    for mother in mothers:
+        key = str(mother.get("index_type") or "")
+        counts[key] = counts.get(key, 0) + 1
+
+    known = [t for t in INDEX_TYPE_PRIORITY if t in counts]
+    extras = sorted(k for k in counts.keys() if k not in INDEX_TYPE_PRIORITY)
+    groups: list[dict[str, Any]] = []
+    for index_type in known + extras:
+        groups.append(
+            {
+                "index_type": index_type,
+                "label": _index_type_label(index_type),
+                "count": counts[index_type],
+            }
+        )
+    return groups
 
 
 def sort_rows_by_priority(
@@ -431,7 +506,7 @@ def build_day_payload(
         rows = all_df[(all_df["as_of_date"] == day) & (all_df["source_channel"] == channel)].copy()
         rows = apply_threshold_flags(rows).reset_index(drop=True)
     codes = watchlist_codes(data_dir=archive.data_dir)
-    metrics_map = build_share_metrics_map(data_dir=archive.data_dir)
+    metrics_map = build_share_metrics_map(data_dir=archive.data_dir, as_of_date=day)
     summary = summarize_day(rows, watchlist_size=len(codes))
     items = rows_to_table_items(rows, mode=mode, query=query, metrics_map=metrics_map)
     date_range = _date_range_from_frame(all_df, source_channel=channel)
@@ -484,7 +559,7 @@ def build_history_payload(
     items: list[dict[str, Any]] = []
     empty_kind: Optional[str] = EMPTY_NO_ARCHIVE
     watchlist_size = len(watchlist_codes(data_dir=archive.data_dir))
-    metrics_map = build_share_metrics_map(data_dir=archive.data_dir)
+    metrics_map = build_share_metrics_map(data_dir=archive.data_dir, as_of_date=end)
 
     if not df.empty:
         scoped = df[
@@ -566,7 +641,10 @@ def build_quadrant_payload(
                     day_rows_by_code[code] = row
 
     metrics_store = load_metrics_store(data_dir=archive.data_dir)
-    share_metrics_map = build_share_metrics_map(data_dir=archive.data_dir)
+    share_metrics_map = build_share_metrics_map(
+        data_dir=archive.data_dir,
+        as_of_date=day,
+    )
     wl_meta = watchlist_meta(data_dir=archive.data_dir)
 
     mothers: list[dict[str, Any]] = []
@@ -662,6 +740,9 @@ def build_quadrant_payload(
                 "std_1y": mother_metric["std_1y"],
                 "track_error": mother_metric["track_error"],
                 "track_error_raw": mother_metric["track_error_raw"],
+                "track_diff": mother_metric["track_diff"],
+                "track_diff_raw": mother_metric["track_diff_raw"],
+                "track_diff_label": mother_metric["track_diff_label"],
                 "scale_yi": mother_metric["scale_yi"],
                 "scale_raw": mother_metric["scale_raw"],
                 "composite_score": mother_metric["composite_score"],
@@ -674,15 +755,22 @@ def build_quadrant_payload(
                 "sharpe_3y_display": mother_metric["sharpe_3y_display"],
                 "sharpe_1y_display": mother_metric["sharpe_1y_display"],
                 "track_error_display": mother_metric["track_error_display"],
+                "track_diff_display": mother_metric["track_diff_display"],
+                "fund_age_years": mother_metric["fund_age_years"],
+                "fund_age_display": mother_metric["fund_age_display"],
                 "scale_display": mother_metric["scale_display"],
             }
         )
 
+    assign_composite_group_ranks(mothers)
+    index_groups = build_index_groups(mothers)
+
     mothers.sort(
         key=lambda m: (
+            _index_type_priority(m.get("index_type")),
             _QUADRANT_KIND_RANK.get(m["best_row_kind"], 9),
             -float(m["best_limit_sort_amount"]),
-            -(float(m["composite_score"]) if m["composite_score"] is not None else -1.0),
+            int(m.get("group_rank") or 9999),
             m["mother_code"],
         )
     )
@@ -707,6 +795,7 @@ def build_quadrant_payload(
         "archive_range": date_range,
         "metrics_source": metrics_store["source"],
         "metrics_updated_at": metrics_store["updated_at"],
+        "index_groups": index_groups,
         "summary": {
             "total_mothers": len(mothers),
             "buyable_mothers": buyable_mothers,

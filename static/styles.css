@@ -509,6 +509,32 @@ code {
   padding-top: 0.3rem;
 }
 
+.quadrant-index-tabs {
+  margin: 0.85rem 0 0.35rem;
+}
+
+.q-index-hint {
+  margin: 0 0 0.45rem;
+}
+
+.q-index-tab-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.q-index-tab {
+  border: 1px solid rgba(212, 160, 23, 0.32);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--muted);
+}
+
+.q-index-tab.active {
+  color: var(--ink);
+  border-color: rgba(212, 160, 23, 0.75);
+  background: rgba(212, 160, 23, 0.16);
+}
+
 .quadrant-controls {
   display: flex;
   flex-wrap: wrap;

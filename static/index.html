@@ -188,6 +188,11 @@
         </article>
       </section>
 
+      <section class="quadrant-index-tabs" aria-label="按指数分组">
+        <p class="hint q-index-hint">按跟踪指数分组比较：综合分与排序仅在同组内有效，不跨纳指/标普混排。</p>
+        <div class="tab-group q-index-tab-group" id="qIndexTabs" role="tablist"></div>
+      </section>
+
       <section class="quadrant-controls">
         <label class="field">
           <span>图表视角</span>
@@ -195,6 +200,7 @@
             <option value="sharpe_3y">费率 × 近3年夏普（左上更优）</option>
             <option value="sharpe_1y">费率 × 近1年夏普（左上更优）</option>
             <option value="track_error">费率 × 跟踪误差（左下更优）</option>
+            <option value="track_diff">费率 × 跟踪偏离（近原点更贴）</option>
           </select>
         </label>
         <label class="field">
@@ -202,14 +208,6 @@
           <select id="qFeeSelect">
             <option value="mgr_fee">管理费率</option>
             <option value="base_total_fee">综合费(管+托)</option>
-          </select>
-        </label>
-        <label class="field">
-          <span>指数赛道</span>
-          <select id="qIndexSelect">
-            <option value="all">全部（标普500 + 纳指100）</option>
-            <option value="sp500">仅标普500（含等权）</option>
-            <option value="ndx100">仅纳斯达克100</option>
           </select>
         </label>
         <label class="field">
@@ -248,6 +246,7 @@
         <table id="quadrantTable">
           <thead id="quadrantTableHead">
             <tr>
+              <th data-qkey="group_rank">组内排名</th>
               <th data-qkey="mother_code">母代码</th>
               <th data-qkey="fund_name">基金名称</th>
               <th data-qkey="index_type">指数</th>
@@ -257,12 +256,14 @@
               <th data-qkey="sharpe_3y">3年夏普</th>
               <th data-qkey="sharpe_1y">1年夏普</th>
               <th data-qkey="track_error">跟踪误差</th>
+              <th data-qkey="track_diff" title="官方跟踪偏离；无值显示为空，不推算">跟踪偏离</th>
+              <th data-qkey="fund_age_years" title="由官方成立日推算；无日期则留空">成立年限</th>
               <th data-qkey="scale_yi">规模</th>
               <th data-qkey="composite_score">综合分</th>
             </tr>
           </thead>
           <tbody id="quadrantTableBody">
-            <tr><td colspan="11" class="empty">切换到「四象限选基」后加载…</td></tr>
+            <tr><td colspan="14" class="empty">切换到「四象限选基」后加载…</td></tr>
           </tbody>
         </table>
       </section>
