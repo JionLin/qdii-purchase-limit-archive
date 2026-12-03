@@ -5,7 +5,12 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from qdii_limit import cli
-from qdii_limit.constants import SOURCE_CHANNEL_AXL, SOURCE_CHANNEL_EM
+from qdii_limit.constants import (
+    SOURCE_CHANNEL_AXL,
+    SOURCE_CHANNEL_EM,
+    resolve_quota_shared_display,
+)
+from qdii_limit.web_service import build_quadrant_payload
 from qdii_limit import metrics as metrics_mod
 from qdii_limit.metrics import (
     build_share_metrics_map,
@@ -829,3 +834,69 @@ def test_quadrant_exposes_fund_age_without_changing_composite(tmp_path: Path) ->
     assert by_code["019513"]["fund_age_display"] == "—"
     # 成立年限不进入综合分：两只关键质量指标相同则综合分相同
     assert by_code["016452"]["composite_score"] == by_code["019513"]["composite_score"]
+
+
+def test_resolve_quota_shared_display_verified_and_unknown() -> None:
+    verified_mothers = ("096001", "017641", "016452", "019172", "019736", "539001")
+    for code in verified_mothers:
+        assert resolve_quota_shared_display(code) == "不共用"
+    # 兄弟份额应与母基金同一结论
+    assert resolve_quota_shared_display("008401") == "不共用"
+    assert resolve_quota_shared_display("016453") == "不共用"
+    assert resolve_quota_shared_display("021000") == "不共用"
+    assert resolve_quota_shared_display("012752") == "不共用"
+    # 未查过的基金不得猜测
+    assert resolve_quota_shared_display("000834") == "—"
+    assert resolve_quota_shared_display("019441") == "—"
+
+
+def test_quadrant_exposes_quota_shared_display(tmp_path: Path) -> None:
+    """四象限载荷暴露额度是否共用；已核实 6 只为不共用，未查为空/—。"""
+    archive = LimitArchive(tmp_path / "quota_shared")
+    day = "2026-12-02"
+    archive.upsert_day_channel(
+        [
+            _make_row(
+                day=day,
+                code="016452",
+                channel=SOURCE_CHANNEL_EM,
+                status="限大额",
+                limit="10",
+                name="南方纳A",
+            ),
+            _make_row(
+                day=day,
+                code="000834",
+                channel=SOURCE_CHANNEL_EM,
+                status="限大额",
+                limit="10",
+                name="大成纳联接",
+            ),
+        ],
+        as_of_date=day,
+        source_channel=SOURCE_CHANNEL_EM,
+    )
+    # 空本地 metrics 覆盖：仅依赖 seed，不读写 data/fund_metrics.json
+    assert not (archive.data_dir / "fund_metrics.json").exists()
+
+    payload = build_quadrant_payload(
+        archive,
+        as_of_date=day,
+        source_channel=SOURCE_CHANNEL_EM,
+    )
+    by_code = {m["mother_code"]: m for m in payload["items"]}
+    verified = ("096001", "017641", "016452", "019172", "019736", "539001")
+    for code in verified:
+        assert by_code[code]["quota_shared_display"] == "不共用"
+        share_values = {s["quota_shared_display"] for s in by_code[code]["shares"]}
+        assert share_values == {"不共用"}
+
+    assert by_code["000834"]["quota_shared_display"] == "—"
+    assert by_code["019441"]["quota_shared_display"] == "—"
+
+    client = TestClient(create_app(archive.data_dir))
+    body = client.get("/api/quadrant", params={"channel": SOURCE_CHANNEL_EM}).json()
+    api_by_code = {m["mother_code"]: m for m in body["items"]}
+    for code in verified:
+        assert api_by_code[code]["quota_shared_display"] == "不共用"
+    assert api_by_code["000834"]["quota_shared_display"] == "—"

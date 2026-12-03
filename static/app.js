@@ -1096,7 +1096,7 @@
     });
     if (!sorted.length) {
       els.quadrantTableBody.innerHTML =
-        '<tr><td colspan="14" class="empty">当前指数组/筛选条件下无匹配母基金。</td></tr>';
+        '<tr><td colspan="15" class="empty">当前指数组/筛选条件下无匹配母基金。</td></tr>';
       return;
     }
     els.quadrantTableBody.innerHTML = sorted
@@ -1138,6 +1138,7 @@
           ${bestCellHeader}
           <div class="q-share-chips">${chips}</div>
         </td>
+        <td>${escapeHtml(item.quota_shared_display || "—")}</td>
         <td>${escapeHtml(item.mgr_fee_display)}</td>
         <td>${escapeHtml(item.base_total_fee_display)}</td>
         <td>${escapeHtml(item.sharpe_3y_display)}</td>
@@ -1187,7 +1188,7 @@
       }
       renderQuadrantAll();
     } catch (err) {
-      els.quadrantTableBody.innerHTML = `<tr><td colspan="14" class="empty">四象限数据加载失败：${escapeHtml(
+      els.quadrantTableBody.innerHTML = `<tr><td colspan="15" class="empty">四象限数据加载失败：${escapeHtml(
         err.message
       )}</td></tr>`;
     }

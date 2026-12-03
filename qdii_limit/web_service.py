@@ -9,7 +9,12 @@ from typing import Any, Optional
 
 import pandas as pd
 
-from qdii_limit.constants import EM_UNLIMITED_AMOUNT_THRESHOLD, SOURCE_CHANNEL_AXL, SOURCE_CHANNEL_EM
+from qdii_limit.constants import (
+    EM_UNLIMITED_AMOUNT_THRESHOLD,
+    SOURCE_CHANNEL_AXL,
+    SOURCE_CHANNEL_EM,
+    resolve_quota_shared_display,
+)
 from qdii_limit.metrics import (
     build_share_metrics_map,
     empty_share_metrics,
@@ -717,6 +722,10 @@ def build_quadrant_payload(
             ),
         )
 
+        quota_shared_display = resolve_quota_shared_display(mother_code)
+        for share in shares:
+            share["quota_shared_display"] = quota_shared_display
+
         mothers.append(
             {
                 "mother_code": mother_code,
@@ -730,6 +739,7 @@ def build_quadrant_payload(
                 "best_limit_unlimited": best_share["limit_unlimited"],
                 "best_limit_sort_amount": best_share["limit_sort_amount"],
                 "best_row_kind": best_share["row_kind"],
+                "quota_shared_display": quota_shared_display,
                 "shares": shares,
                 "mgr_fee": mother_metric["mgr_fee"],
                 "trust_fee": mother_metric["trust_fee"],

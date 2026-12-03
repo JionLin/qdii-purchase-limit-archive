@@ -18,6 +18,41 @@ TZ_SHANGHAI = "Asia/Shanghai"
 ARCHIVE_CSV_NAME = "daily_limits.csv"
 ARCHIVE_SQLITE_NAME = "daily_limits.sqlite3"
 
+# 已核实公告：各类份额申购额度分别计算（不共用）。按母基金及兄弟份额代码写死；
+# 未列入的基金显示「—」，不做自动抓公告、不猜测。
+QUOTA_NOT_SHARED_CODES = frozenset(
+    {
+        "096001",
+        "008401",  # 大成标普500等权重
+        "017641",
+        "019305",  # 摩根标普500
+        "016452",
+        "016453",
+        "021000",  # 南方纳斯达克100
+        "019172",
+        "019173",  # 摩根纳斯达克100
+        "019736",
+        "019737",  # 宝盈纳斯达克100
+        "539001",
+        "012752",
+        "023422",  # 建信纳斯达克100
+    }
+)
+QUOTA_SHARED_DISPLAY_NOT_SHARED = "不共用"
+QUOTA_SHARED_DISPLAY_UNKNOWN = "—"
+
+
+def resolve_quota_shared_display(fund_code: str) -> str:
+    """按基金代码解析「额度是否共用」展示值；仅返回已核实结论或未知占位。
+
+    @param fund_code: 母基金或兄弟份额代码
+    @return: 「不共用」或「—」
+    """
+    code = str(fund_code or "").strip().zfill(6)
+    if code in QUOTA_NOT_SHARED_CODES:
+        return QUOTA_SHARED_DISPLAY_NOT_SHARED
+    return QUOTA_SHARED_DISPLAY_UNKNOWN
+
 CORE_COLUMNS = [
     "as_of_date",
     "fund_code",
