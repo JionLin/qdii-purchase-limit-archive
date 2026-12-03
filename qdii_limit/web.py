@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from qdii_limit.constants import SOURCE_CHANNEL_EM
 from qdii_limit.fetch_em import fetch_today_if_missing, snapshot_watchlist
 from qdii_limit.import_anxinle import import_anxinle_csv
+from qdii_limit.metrics import load_metrics_store, refresh_all_metrics
 from qdii_limit.store import LimitArchive
 from qdii_limit.timeutil import today_shanghai
 from qdii_limit.watchlist import (
@@ -37,6 +38,7 @@ from qdii_limit.web_service import (
     archive_date_range,
     build_day_payload,
     build_history_payload,
+    build_quadrant_payload,
 )
 
 logging.basicConfig(
@@ -61,26 +63,72 @@ class FetchPayload(BaseModel):
     as_of_date: Optional[str] = None
 
 
-def start_startup_fetch_em(archive: LimitArchive) -> None:
-    """后台线程执行启动抓取：当天无东财归档才抓取，失败只记日志。
+def _initial_startup_fetch_state() -> dict[str, object]:
+    return {
+        "status": "idle",
+        "as_of_date": None,
+        "rows_written": 0,
+        "error": None,
+    }
+
+
+def start_startup_fetch_em(
+    archive: LimitArchive,
+    state: Optional[dict[str, object]] = None,
+) -> None:
+    """后台线程执行启动抓取：当天无东财归档才抓取，失败只记日志并记录状态。
 
     @param archive: 归档对象
+    @param state: 可选共享状态字典（供 /api/meta 透出给前端）
     @return: 无
     """
+    status_store = state if state is not None else _initial_startup_fetch_state()
+    status_store.update({"status": "running", "error": None})
 
     def run_startup_fetch() -> None:
         try:
             result = fetch_today_if_missing(archive)
-        except Exception:  # noqa: BLE001 - 启动抓取失败不影响页面服务
+        except Exception as exc:  # noqa: BLE001 - 启动抓取失败不影响页面服务
             LOGGER.exception("startup fetch-em failed")
+            status_store.update({"status": "error", "error": str(exc)})
             return
         if result is None:
             LOGGER.info("startup fetch-em skipped: today already archived")
+            status_store.update(
+                {"status": "skipped", "as_of_date": today_shanghai(), "rows_written": 0}
+            )
             return
         written, day = result
         LOGGER.info("startup fetch-em wrote %s rows for %s", written, day)
+        status_store.update({"status": "done", "as_of_date": day, "rows_written": int(written)})
 
     threading.Thread(target=run_startup_fetch, name="startup-fetch-em", daemon=True).start()
+
+
+def _build_watchlist_response(archive: LimitArchive, *, include_note: bool) -> dict:
+    codes = watchlist_codes(data_dir=archive.data_dir)
+    meta = watchlist_meta(data_dir=archive.data_dir)
+    funds = [
+        {
+            "fund_code": code,
+            "fund_name": str(meta.get(code, {}).get("fund_name") or ""),
+            "index_type": str(meta.get(code, {}).get("index_type") or ""),
+        }
+        for code in codes
+    ]
+    payload: dict[str, object] = {
+        "codes": codes,
+        "funds": funds,
+        "count": len(codes),
+        "source": watchlist_source(archive.data_dir),
+        "path": str(resolve_watchlist_path(archive.data_dir)),
+    }
+    if include_note:
+        payload["note"] = (
+            "编辑保存写入 data/watchlist.local.yaml（gitignore），"
+            "不会改动已提交的 config/watchlist.yaml；删除本地覆盖即回退默认清单。"
+        )
+    return payload
 
 
 def create_app(data_dir: Path | None = None) -> FastAPI:
@@ -90,10 +138,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @return: FastAPI 实例
     """
     archive = LimitArchive(data_dir)
+    startup_fetch_state = _initial_startup_fetch_state()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        start_startup_fetch_em(archive)
+        start_startup_fetch_em(archive, state=startup_fetch_state)
         yield
 
     app = FastAPI(title="QDII OTC Purchase Limit Archive", version="0.1.0", lifespan=lifespan)
@@ -245,27 +294,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
         @return: codes / funds 与来源说明
         """
-        codes = watchlist_codes(data_dir=archive.data_dir)
-        meta = watchlist_meta(data_dir=archive.data_dir)
-        funds = [
-            {
-                "fund_code": code,
-                "fund_name": str(meta.get(code, {}).get("fund_name") or ""),
-                "index_type": str(meta.get(code, {}).get("index_type") or ""),
-            }
-            for code in codes
-        ]
-        return {
-            "codes": codes,
-            "funds": funds,
-            "count": len(codes),
-            "source": watchlist_source(archive.data_dir),
-            "path": str(resolve_watchlist_path(archive.data_dir)),
-            "note": (
-                "编辑保存写入 data/watchlist.local.yaml（gitignore），"
-                "不会改动已提交的 config/watchlist.yaml；删除本地覆盖即回退默认清单。"
-            ),
-        }
+        return _build_watchlist_response(archive, include_note=True)
 
     @app.put("/api/watchlist")
     def put_watchlist(payload: WatchlistPayload) -> dict:
@@ -275,23 +304,39 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         @return: 保存后的清单信息
         """
         save_local_watchlist_codes(payload.codes, data_dir=archive.data_dir)
-        codes = watchlist_codes(data_dir=archive.data_dir)
-        meta = watchlist_meta(data_dir=archive.data_dir)
-        funds = [
-            {
-                "fund_code": code,
-                "fund_name": str(meta.get(code, {}).get("fund_name") or ""),
-                "index_type": str(meta.get(code, {}).get("index_type") or ""),
-            }
-            for code in codes
-        ]
-        return {
-            "codes": codes,
-            "funds": funds,
-            "count": len(codes),
-            "source": watchlist_source(archive.data_dir),
-            "path": str(resolve_watchlist_path(archive.data_dir)),
-        }
+        return _build_watchlist_response(archive, include_note=False)
+
+    @app.get("/api/quadrant")
+    def api_quadrant(
+        as_of_date: Optional[str] = Query(default=None),
+        channel: str = Query(default=SOURCE_CHANNEL_EM),
+    ) -> dict:
+        """24 只被动美股指数母基金四象限选基数据（强制单一渠道）。
+
+        @param as_of_date: 可选业务日，默认取该渠道最新归档日
+        @param channel: 东财|安鑫乐
+        @return: 四象限载荷
+        """
+        try:
+            return build_quadrant_payload(
+                archive,
+                as_of_date=as_of_date,
+                source_channel=channel,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/refresh-metrics")
+    def api_refresh_metrics() -> dict:
+        """在线刷新 24 只母基金的东财 F10 费率/夏普/跟踪误差指标。
+
+        @return: 刷新结果摘要
+        """
+        try:
+            return refresh_all_metrics(archive.data_dir)
+        except Exception as exc:  # noqa: BLE001
+            LOGGER.exception("refresh-metrics failed")
+            raise HTTPException(status_code=500, detail=f"刷新指标失败：{exc}") from exc
 
     @app.get("/")
     def index() -> FileResponse:
@@ -310,6 +355,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
         @return: 今日与默认渠道等
         """
+        metrics_store = load_metrics_store(data_dir=archive.data_dir)
         return {
             "today": today_shanghai(),
             "default_channel": SOURCE_CHANNEL_EM,
@@ -317,6 +363,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             "modes": [MODE_THRESHOLD, MODE_ALL],
             "timezone": "Asia/Shanghai",
             "threshold_yuan": threshold_yuan(),
+            "startup_fetch": dict(startup_fetch_state),
+            "metrics_source": metrics_store["source"],
+            "metrics_updated_at": metrics_store["updated_at"],
+            "metrics_count": len(metrics_store["funds"]),
             "archive_ranges": {
                 "东财": archive_date_range(archive, source_channel="东财"),
                 "安鑫乐": archive_date_range(archive, source_channel="安鑫乐"),
@@ -325,6 +375,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
     # 便于测试注入
     app.state.archive = archive
+    app.state.startup_fetch_state = startup_fetch_state
     return app
 
 

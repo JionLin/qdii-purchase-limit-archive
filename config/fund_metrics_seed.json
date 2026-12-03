@@ -1,0 +1,613 @@
+{
+  "updated_at": "2026-11-28T10:40:35+08:00",
+  "source": "seed",
+  "funds": [
+    {
+      "mother_code": "096001",
+      "fund_name": "大成标普500等权重指数(QDII)A人民币",
+      "index_type": "S&P 500 equal-weight",
+      "sibling_codes": [
+        "008401"
+      ],
+      "mgr_fee": 1.0,
+      "trust_fee": 0.2,
+      "sales_fee_by_code": {
+        "096001": 0.0,
+        "008401": 0.3
+      },
+      "sharpe_3y": 0.73,
+      "sharpe_1y": 0.59,
+      "std_3y": 12.91,
+      "std_1y": 11.54,
+      "track_error": 1.49,
+      "track_error_raw": "1.49% (优于同类平均2.31%)",
+      "scale_yi": 8.83,
+      "scale_raw": "8.83亿",
+      "launch_date": "2011-03-23 (15年老基)",
+      "manager": "冉凌浩 (连续管理 13+ 年资深总监)",
+      "comment": "全场波动最低、抗震最强、全周期夏普最高，冉凌浩老将长跑掌舵，美股宽基底仓第一标的。"
+    },
+    {
+      "mother_code": "019172",
+      "fund_name": "摩根纳斯达克100指数(QDII)人民币A",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "019173"
+      ],
+      "mgr_fee": 0.5,
+      "trust_fee": 0.1,
+      "sales_fee_by_code": {
+        "019172": 0.0,
+        "019173": 0.3
+      },
+      "sharpe_3y": 0.6,
+      "sharpe_1y": -0.11,
+      "std_3y": 20.38,
+      "std_1y": 21.44,
+      "track_error": 2.34,
+      "track_error_raw": "2.34%",
+      "scale_yi": 27.63,
+      "scale_raw": "27.63亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "管理费仅0.50%极低档！100%纯美资产，跟踪误差仅2.34%，单日限额10元，定投美股科技首选。"
+    },
+    {
+      "mother_code": "019736",
+      "fund_name": "宝盈纳斯达克100指数发起(QDII)A人民币",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "019737"
+      ],
+      "mgr_fee": 0.5,
+      "trust_fee": 0.15,
+      "sales_fee_by_code": {
+        "019736": 0.0,
+        "019737": 0.25
+      },
+      "sharpe_3y": null,
+      "sharpe_1y": -0.15,
+      "std_3y": null,
+      "std_1y": 21.81,
+      "track_error": 1.82,
+      "track_error_raw": "1.82%",
+      "scale_yi": 12.44,
+      "scale_raw": "12.44亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "管理费0.50%低费率新锐产品，100%纯美资产，跟踪误差1.82%贴合优良，限额10元定投。"
+    },
+    {
+      "mother_code": "539001",
+      "fund_name": "建信纳斯达克100指数(QDII)A人民币",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "012752",
+        "023422"
+      ],
+      "mgr_fee": 0.8,
+      "trust_fee": 0.2,
+      "sales_fee_by_code": {
+        "539001": 0.0,
+        "012752": 0.3
+      },
+      "sharpe_3y": null,
+      "sharpe_1y": -0.15,
+      "std_3y": null,
+      "std_1y": 21.87,
+      "track_error": 2.27,
+      "track_error_raw": "2.27%",
+      "scale_yi": 43.74,
+      "scale_raw": "43.74亿",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "2021年底成功转型为纳指100，转型后连续18个季度100%纯美，管理费0.80%，单日限额10元。"
+    },
+    {
+      "mother_code": "016452",
+      "fund_name": "南方纳斯达克100指数发起(QDII)A",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "016453",
+        "021000"
+      ],
+      "mgr_fee": 0.5,
+      "trust_fee": 0.15,
+      "sales_fee_by_code": {
+        "016452": 0.0,
+        "016453": 0.1
+      },
+      "sharpe_3y": 0.56,
+      "sharpe_1y": -0.14,
+      "std_3y": 20.62,
+      "std_1y": 22.17,
+      "track_error": 1.48,
+      "track_error_raw": "1.48%",
+      "scale_yi": 57.85,
+      "scale_raw": "57.85亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "管理费0.50%极低档，规模超67亿元大体量，近3年夏普0.57，跟踪误差1.48%极度紧贴，限额10元。"
+    },
+    {
+      "mother_code": "017641",
+      "fund_name": "摩根标普500指数(QDII)人民币A",
+      "index_type": "S&P 500",
+      "sibling_codes": [
+        "019305"
+      ],
+      "mgr_fee": 0.5,
+      "trust_fee": 0.15,
+      "sales_fee_by_code": {
+        "017641": 0.0,
+        "019305": 0.3
+      },
+      "sharpe_3y": 0.77,
+      "sharpe_1y": 0.0,
+      "std_3y": 14.6,
+      "std_1y": 13.82,
+      "track_error": 1.58,
+      "track_error_raw": "1.58%",
+      "scale_yi": 55.72,
+      "scale_raw": "55.72亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "管理费0.50%极低档，规模近60亿，近3年夏普高达0.78！波动率仅14.6%，美股500强底仓极品。"
+    },
+    {
+      "mother_code": "019441",
+      "fund_name": "万家纳斯达克100指数发起式(QDII)A",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "019442"
+      ],
+      "mgr_fee": 0.5,
+      "trust_fee": 0.15,
+      "sales_fee_by_code": {
+        "019441": 0.0,
+        "019442": 0.2
+      },
+      "sharpe_3y": 0.51,
+      "sharpe_1y": -0.11,
+      "std_3y": 20.14,
+      "std_1y": 21.66,
+      "track_error": 2.26,
+      "track_error_raw": "2.26%",
+      "scale_yi": 12.79,
+      "scale_raw": "12.79亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "100%纯美股，单日限额5元，超低门槛满足零钱定投需求，管理费0.50%极低。"
+    },
+    {
+      "mother_code": "019524",
+      "fund_name": "华泰柏瑞纳斯达克100ETF发起式联接(QDII)A",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "019525",
+        "022664"
+      ],
+      "mgr_fee": 0.5,
+      "trust_fee": 0.15,
+      "sales_fee_by_code": {
+        "019524": 0.0,
+        "019525": 0.25
+      },
+      "sharpe_3y": 0.47,
+      "sharpe_1y": -0.08,
+      "std_3y": 20.28,
+      "std_1y": 21.86,
+      "track_error": 1.67,
+      "track_error_raw": "1.67%",
+      "scale_yi": 7.0,
+      "scale_raw": "7.00亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "穿透目标ETF(513110)，100%纯美资产，单日限额5元，零钱定投工具。"
+    },
+    {
+      "mother_code": "160213",
+      "fund_name": "国泰纳斯达克100指数",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [],
+      "mgr_fee": 0.8,
+      "trust_fee": 0.2,
+      "sales_fee_by_code": {
+        "160213": 0.0
+      },
+      "sharpe_3y": 0.62,
+      "sharpe_1y": -0.08,
+      "std_3y": 21.63,
+      "std_1y": 23.19,
+      "track_error": 1.1,
+      "track_error_raw": "1.10%",
+      "scale_yi": 28.82,
+      "scale_raw": "28.82亿",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "国内首批纳指QDII(2010年成立)，14年长跑历期0非美，年化跟踪误差仅1.10%极度贴合！场外已暂停。"
+    },
+    {
+      "mother_code": "161125",
+      "fund_name": "易方达标普500指数人民币A",
+      "index_type": "S&P 500",
+      "sibling_codes": [
+        "012860"
+      ],
+      "mgr_fee": 0.8,
+      "trust_fee": 0.2,
+      "sales_fee_by_code": {
+        "161125": 0.0,
+        "012860": 0.35
+      },
+      "sharpe_3y": 0.8,
+      "sharpe_1y": 0.03,
+      "std_3y": 14.73,
+      "std_1y": 14.13,
+      "track_error": 1.22,
+      "track_error_raw": "1.22%",
+      "scale_yi": 15.26,
+      "scale_raw": "15.26亿",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "标普500老牌旗舰，近3年夏普0.80！波动率仅14.73%，跟踪误差仅1.22%贴合极佳，场内LOF可自由交易。"
+    },
+    {
+      "mother_code": "270042",
+      "fund_name": "广发纳斯达克100ETF联接人民币(QDII)A",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "006479",
+        "021778"
+      ],
+      "mgr_fee": 0.8,
+      "trust_fee": 0.2,
+      "sales_fee_by_code": {
+        "270042": 0.0,
+        "006479": 0.2
+      },
+      "sharpe_3y": 0.56,
+      "sharpe_1y": -0.18,
+      "std_3y": 21.35,
+      "std_1y": 23.12,
+      "track_error": 1.01,
+      "track_error_raw": "1.01%",
+      "scale_yi": 122.81,
+      "scale_raw": "122.81亿",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "规模超122亿元的巨无霸航母！年化跟踪误差仅1.01%全场领先，近3年夏普0.57，场外因额度暂停申购。"
+    },
+    {
+      "mother_code": "050025",
+      "fund_name": "博时标普500ETF联接A",
+      "index_type": "S&P 500",
+      "sibling_codes": [
+        "006075",
+        "018738"
+      ],
+      "mgr_fee": 0.6,
+      "trust_fee": 0.2,
+      "sales_fee_by_code": {
+        "050025": 0.0,
+        "006075": 0.35
+      },
+      "sharpe_3y": 0.79,
+      "sharpe_1y": -0.03,
+      "std_3y": 14.8,
+      "std_1y": 14.24,
+      "track_error": 1.27,
+      "track_error_raw": "1.27%",
+      "scale_yi": 63.48,
+      "scale_raw": "63.48亿",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "规模超63亿元，近3年夏普高达0.79！年化跟踪误差仅1.27%，标普500老牌标杆，目前暂停申购。"
+    },
+    {
+      "mother_code": "040046",
+      "fund_name": "华安纳斯达克100ETF联接(QDII)A",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "014978"
+      ],
+      "mgr_fee": 0.6,
+      "trust_fee": 0.2,
+      "sales_fee_by_code": {
+        "040046": 0.0,
+        "014978": 0.2
+      },
+      "sharpe_3y": 0.55,
+      "sharpe_1y": -0.11,
+      "std_3y": 21.21,
+      "std_1y": 23.03,
+      "track_error": 0.98,
+      "track_error_raw": "0.98%",
+      "scale_yi": 63.39,
+      "scale_raw": "63.39亿",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "规模超63亿元，年化跟踪误差仅0.98%（全场最低误差冠军！），近3年夏普0.55，因额度暂停申购。"
+    },
+    {
+      "mother_code": "000834",
+      "fund_name": "大成纳斯达克100ETF联接(QDII)A",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "008971"
+      ],
+      "mgr_fee": 0.8,
+      "trust_fee": 0.2,
+      "sales_fee_by_code": {
+        "000834": 0.0,
+        "008971": 0.3
+      },
+      "sharpe_3y": 0.53,
+      "sharpe_1y": -0.17,
+      "std_3y": 21.07,
+      "std_1y": 22.85,
+      "track_error": 1.03,
+      "track_error_raw": "1.03%",
+      "scale_yi": 49.58,
+      "scale_raw": "49.58亿",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "规模近50亿元，跟踪误差仅1.03%紧密贴合，近3年夏普0.53，全周期运行平稳，目前暂停申购。"
+    },
+    {
+      "mother_code": "161130",
+      "fund_name": "易方达纳斯达克100指数人民币A",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "012870"
+      ],
+      "mgr_fee": 0.5,
+      "trust_fee": 0.1,
+      "sales_fee_by_code": {
+        "161130": 0.0,
+        "012870": 0.3
+      },
+      "sharpe_3y": 0.63,
+      "sharpe_1y": -0.06,
+      "std_3y": 20.52,
+      "std_1y": 21.98,
+      "track_error": 1.54,
+      "track_error_raw": "1.54%",
+      "scale_yi": 15.0,
+      "scale_raw": "15.00亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "易方达老牌纳指联接，近3年夏普0.63，场外暂停但场内LOF可自由交易，场内现价约4.50元。"
+    },
+    {
+      "mother_code": "007721",
+      "fund_name": "天弘标普500发起(QDII-FOF)A",
+      "index_type": "S&P 500",
+      "sibling_codes": [
+        "007722",
+        "022523"
+      ],
+      "mgr_fee": 0.6,
+      "trust_fee": 0.2,
+      "sales_fee_by_code": {
+        "007721": 0.0,
+        "007722": 0.25
+      },
+      "sharpe_3y": 0.78,
+      "sharpe_1y": 0.02,
+      "std_3y": 13.46,
+      "std_1y": 13.14,
+      "track_error": null,
+      "track_error_raw": "—",
+      "scale_yi": 26.83,
+      "scale_raw": "26.83亿",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "规模超26亿元，穿透标普500核心成分股，纯度100%，目前暂停申购。"
+    },
+    {
+      "mother_code": "018043",
+      "fund_name": "天弘纳斯达克100指数发起(QDII)A",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "018044",
+        "022525"
+      ],
+      "mgr_fee": 0.5,
+      "trust_fee": 0.1,
+      "sales_fee_by_code": {
+        "018043": 0.0,
+        "018044": 0.2
+      },
+      "sharpe_3y": 0.54,
+      "sharpe_1y": -0.13,
+      "std_3y": 20.6,
+      "std_1y": 21.97,
+      "track_error": 1.57,
+      "track_error_raw": "1.57%",
+      "scale_yi": 27.89,
+      "scale_raw": "27.89亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "天弘纳指发起式指数，规模超32亿元，管理费0.50%极低档，跟踪误差1.57%，目前暂停申购。"
+    },
+    {
+      "mother_code": "016055",
+      "fund_name": "博时纳斯达克100ETF发起式联接(QDII)A人民币",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "016057",
+        "024237"
+      ],
+      "mgr_fee": 0.5,
+      "trust_fee": 0.15,
+      "sales_fee_by_code": {
+        "016055": 0.0,
+        "016057": 0.3
+      },
+      "sharpe_3y": 0.6,
+      "sharpe_1y": -0.09,
+      "std_3y": 20.58,
+      "std_1y": 21.99,
+      "track_error": 1.58,
+      "track_error_raw": "1.58%",
+      "scale_yi": 12.55,
+      "scale_raw": "12.55亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "博时纳指联接，规模超14亿元，管理费0.50%极低档，目前暂停申购。"
+    },
+    {
+      "mother_code": "016532",
+      "fund_name": "嘉实纳斯达克100ETF发起联接(QDII)A人民币",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "016533",
+        "021838"
+      ],
+      "mgr_fee": 0.5,
+      "trust_fee": 0.1,
+      "sales_fee_by_code": {
+        "016532": 0.0,
+        "016533": 0.25
+      },
+      "sharpe_3y": 0.55,
+      "sharpe_1y": -0.08,
+      "std_3y": 20.49,
+      "std_1y": 21.92,
+      "track_error": 1.6,
+      "track_error_raw": "1.60%",
+      "scale_yi": 17.15,
+      "scale_raw": "17.15亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "嘉实纳指联接，规模约20亿元，管理费0.50%极低档，目前暂停申购。"
+    },
+    {
+      "mother_code": "017028",
+      "fund_name": "国泰标普500ETF发起联接(QDII)A人民币",
+      "index_type": "S&P 500",
+      "sibling_codes": [
+        "017030"
+      ],
+      "mgr_fee": 0.6,
+      "trust_fee": 0.15,
+      "sales_fee_by_code": {
+        "017028": 0.0,
+        "017030": 0.3
+      },
+      "sharpe_3y": 0.73,
+      "sharpe_1y": 0.15,
+      "std_3y": 14.85,
+      "std_1y": 14.15,
+      "track_error": 1.25,
+      "track_error_raw": "1.25%",
+      "scale_yi": 1.19,
+      "scale_raw": "1.19亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "国泰标普500联接，穿透目标ETF(159612)，管理费0.60%低费率档，目前暂停申购。"
+    },
+    {
+      "mother_code": "018966",
+      "fund_name": "汇添富纳斯达克100ETF发起式联接(QDII)人民币A",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "018967",
+        "021773"
+      ],
+      "mgr_fee": 0.5,
+      "trust_fee": 0.15,
+      "sales_fee_by_code": {
+        "018966": 0.0,
+        "018967": 0.4
+      },
+      "sharpe_3y": 0.49,
+      "sharpe_1y": -0.15,
+      "std_3y": 20.24,
+      "std_1y": 21.87,
+      "track_error": 1.73,
+      "track_error_raw": "1.73%",
+      "scale_yi": 17.54,
+      "scale_raw": "17.54亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "汇添富纳指联接，穿透目标ETF(159660)，规模超20亿元，管理费0.50%极低档，目前暂停申购。"
+    },
+    {
+      "mother_code": "019547",
+      "fund_name": "招商纳斯达克100ETF发起式联接(QDII)A",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "019548"
+      ],
+      "mgr_fee": 0.5,
+      "trust_fee": 0.15,
+      "sales_fee_by_code": {
+        "019547": 0.0,
+        "019548": 0.4
+      },
+      "sharpe_3y": null,
+      "sharpe_1y": -0.05,
+      "std_3y": null,
+      "std_1y": 21.51,
+      "track_error": 1.98,
+      "track_error_raw": "1.98%",
+      "scale_yi": 20.08,
+      "scale_raw": "20.08亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "招商纳指联接，穿透目标ETF(159655)，规模超23亿元，管理费0.50%极低档，目前暂停申购。"
+    },
+    {
+      "mother_code": "015299",
+      "fund_name": "华夏纳斯达克100ETF发起式联接(QDII)A",
+      "index_type": "Nasdaq-100",
+      "sibling_codes": [
+        "015300"
+      ],
+      "mgr_fee": 0.6,
+      "trust_fee": 0.2,
+      "sales_fee_by_code": {
+        "015299": 0.0,
+        "015300": 0.3
+      },
+      "sharpe_3y": 0.59,
+      "sharpe_1y": -0.07,
+      "std_3y": 20.55,
+      "std_1y": 21.82,
+      "track_error": 2.51,
+      "track_error_raw": "2.51%",
+      "scale_yi": 2.8,
+      "scale_raw": "2.80亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "华夏纳指联接，穿透目标ETF(159632)，管理费0.60%低费率档，目前暂停申购。"
+    },
+    {
+      "mother_code": "018064",
+      "fund_name": "华夏标普500ETF发起式联接(QDII)A(人民币)",
+      "index_type": "S&P 500",
+      "sibling_codes": [
+        "018065"
+      ],
+      "mgr_fee": 0.6,
+      "trust_fee": 0.15,
+      "sales_fee_by_code": {
+        "018064": 0.0,
+        "018065": 0.3
+      },
+      "sharpe_3y": 0.72,
+      "sharpe_1y": -0.09,
+      "std_3y": 14.85,
+      "std_1y": 14.18,
+      "track_error": 2.21,
+      "track_error_raw": "2.21%",
+      "scale_yi": 3.06,
+      "scale_raw": "3.06亿元",
+      "launch_date": "—",
+      "manager": "—",
+      "comment": "华夏标普500联接，穿透目标ETF(513650)，管理费0.60%低费率档，目前暂停申购。"
+    }
+  ]
+}

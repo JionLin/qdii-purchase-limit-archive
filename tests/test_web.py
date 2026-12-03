@@ -444,3 +444,52 @@ def test_history_items_sorted_by_date_desc_then_priority(tmp_path: Path) -> None
         ("2026-12-01", "000002"),
         ("2026-12-01", "000001"),
     ]
+
+
+def test_web_views_dynamically_evaluate_threshold_over_stored_flag(tmp_path: Path) -> None:
+    archive = LimitArchive(tmp_path / "dyn-threshold")
+    archive.upsert_day_channel(
+        [
+            {
+                "fund_code": "019172",
+                "fund_name": "摩根纳指",
+                "status_raw": "限额申购",
+                "limit_raw": "代销 20元",
+                "limit_amount": 20.0,
+                "limit_unlimited": False,
+                "is_open": True,
+                "meets_threshold_50": False,  # 模拟安鑫乐官方 50 元旧列
+                "source_channel": SOURCE_CHANNEL_AXL,
+                "fetched_at": "2026-12-01T20:00:00+08:00",
+                "index_type": "Nasdaq-100",
+            }
+        ],
+        as_of_date="2026-12-01",
+        source_channel=SOURCE_CHANNEL_AXL,
+    )
+
+    day_view = build_day_payload(
+        archive, as_of_date="2026-12-01", source_channel=SOURCE_CHANNEL_AXL, mode="threshold"
+    )
+    hist_view = build_history_payload(
+        archive,
+        date_from="2026-12-01",
+        date_to="2026-12-01",
+        source_channel=SOURCE_CHANNEL_AXL,
+        mode="threshold",
+    )
+
+    assert day_view["summary"]["open_meets_threshold"] == 1
+    assert [i["fund_code"] for i in day_view["items"]] == ["019172"]
+    assert hist_view["days"][0]["open_meets_threshold"] == 1
+    assert [i["fund_code"] for i in hist_view["items"]] == ["019172"]
+
+
+def test_api_meta_exposes_startup_fetch_state(tmp_path: Path) -> None:
+    app = create_app(tmp_path / "meta-state")
+    client = TestClient(app)
+    resp = client.get("/api/meta")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "startup_fetch" in body
+    assert body["startup_fetch"]["status"] == "idle"

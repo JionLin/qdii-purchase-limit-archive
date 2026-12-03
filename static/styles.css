@@ -102,9 +102,23 @@ h2 {
 .channel-tabs {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.tab-group {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
-  margin-bottom: 1rem;
+}
+
+.view-tabs .view-tab.active {
+  background: rgba(47, 158, 120, 0.24);
+  border-color: rgba(47, 158, 120, 0.65);
+  color: #6fe3b8;
 }
 
 .tab,
@@ -189,6 +203,10 @@ textarea:focus-visible {
   gap: 1rem;
   padding: 0.9rem 1rem;
   margin-bottom: 1rem;
+}
+
+.actions-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .action-block button,
@@ -485,9 +503,146 @@ code {
   color: var(--accent);
 }
 
+.card-value-sm {
+  font-size: 1.05rem;
+  line-height: 1.45;
+  padding-top: 0.3rem;
+}
+
+.quadrant-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.8rem;
+  margin: 0.75rem 0 0.85rem;
+}
+
+.quadrant-controls select {
+  border: 1px solid rgba(212, 160, 23, 0.28);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--ink);
+  padding: 0.52rem 0.68rem;
+  font: inherit;
+  color-scheme: dark;
+}
+
+.quadrant-chart-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+  padding: 0.9rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.quadrant-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.q-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.q-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.q-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.quadrant-chart-wrap {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+#quadrantSvg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.q-bubble {
+  cursor: pointer;
+  transition: opacity 0.15s ease, stroke-width 0.15s ease;
+}
+
+.q-bubble:hover,
+.q-bubble.active {
+  stroke: #ffffff;
+  stroke-width: 2.2;
+}
+
+.q-tooltip {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  min-width: 240px;
+  max-width: 340px;
+  padding: 0.65rem 0.8rem;
+  background: rgba(9, 18, 14, 0.95);
+  border: 1px solid rgba(212, 160, 23, 0.55);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.q-tooltip-title {
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 0.25rem;
+}
+
+.q-share-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.2rem;
+}
+
+.q-share-chip {
+  display: inline-block;
+  padding: 0.08rem 0.35rem;
+  font-size: 0.72rem;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--muted);
+}
+
+.q-share-chip.ok {
+  border-color: rgba(47, 158, 120, 0.55);
+  color: #7ee8c0;
+}
+
+.q-share-chip.warn {
+  border-color: rgba(212, 160, 23, 0.5);
+  color: var(--accent);
+}
+
+.q-best-cell {
+  white-space: normal;
+  min-width: 190px;
+}
+
 @media (max-width: 900px) {
   .header,
   .actions,
+  .actions-3,
   .summary-cards {
     grid-template-columns: 1fr;
   }
