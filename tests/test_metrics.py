@@ -745,17 +745,28 @@ def test_missing_launch_date_keeps_fund_age_empty() -> None:
     assert age["fund_age_years"] is None
     assert age["fund_age_display"] == "—"
 
+
+def test_seed_launch_dates_fill_fund_age_without_track_diff() -> None:
+    """无本地覆盖时，seed 成立日应驱动成立年限；跟踪偏离仍全部留空。"""
+    store = load_metrics_store()
+    assert store["source"] == "seed"
+    assert len(store["funds"]) == 24
+    assert all(
+        f.get("launch_date") not in (None, "", "—") for f in store["funds"]
+    )
+    assert all(f.get("track_diff") is None for f in store["funds"])
+
     share_map = build_share_metrics_map()
-    # seed 中多数为「—」，不得编造年限
-    emptyish = [
-        code
-        for code, metric in share_map.items()
-        if metric.get("launch_date") in (None, "", "—") or metric.get("fund_age_years") is None
-    ]
-    assert emptyish, "expected some funds without official launch age"
-    for code in emptyish[:5]:
-        assert share_map[code]["fund_age_years"] is None
-        assert share_map[code]["fund_age_display"] == "—"
+    mother_ages = {
+        metric["mother_code"]: metric["fund_age_display"]
+        for metric in share_map.values()
+        if metric.get("mother_code")
+    }
+    assert len(mother_ages) == 24
+    assert all(display not in (None, "", "—") for display in mother_ages.values())
+    assert all(
+        share_map[code]["track_diff"] is None for code in share_map
+    )
 
 
 def test_quadrant_exposes_fund_age_without_changing_composite(tmp_path: Path) -> None:
