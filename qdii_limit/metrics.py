@@ -22,7 +22,7 @@ DEFAULT_METRICS_SEED_PATH = REPO_ROOT / "config" / "fund_metrics_seed.json"
 DEFAULT_DATA_DIR = REPO_ROOT / "data"
 LOCAL_METRICS_FILENAME = "fund_metrics.json"
 
-_F10_BASE_URL = "http://fundf10.eastmoney.com"
+_F10_BASE_URL = "https://fundf10.eastmoney.com"
 _THREAD_LOCAL = threading.local()
 _HEADERS = {
     "User-Agent": (

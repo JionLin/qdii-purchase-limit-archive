@@ -6,9 +6,11 @@ from fastapi.testclient import TestClient
 
 from qdii_limit import cli
 from qdii_limit.constants import SOURCE_CHANNEL_AXL, SOURCE_CHANNEL_EM
+from qdii_limit import metrics as metrics_mod
 from qdii_limit.metrics import (
     build_share_metrics_map,
     compute_fund_age,
+    fetch_single_mother_metrics,
     load_metrics_store,
     parse_jbgk_html,
     parse_jjfl_html,
@@ -115,8 +117,60 @@ def test_parse_f10_html_parsers() -> None:
     assert gk["manager"] == "张三"
 
 
-def test_refresh_all_metrics_writes_local_override_atomically(tmp_path: Path) -> None:
+def test_f10_base_url_uses_https() -> None:
+    """东财 F10 明文 http 会 500/不稳定；刷新必须走 https。"""
+    assert metrics_mod._F10_BASE_URL.startswith("https://")
+    assert "fundf10.eastmoney.com" in metrics_mod._F10_BASE_URL
+
+
+def test_fetch_single_mother_metrics_requests_https_urls() -> None:
+    seen: list[str] = []
+
     def mock_http_get(url: str) -> str:
+        seen.append(url)
+        if "jjfl_" in url:
+            return (
+                "<tr><th>管理费率</th><td>0.50%</td>"
+                "<th>托管费率</th><td>0.15%</td>"
+                "<th>销售服务费率</th><td>--</td></tr>"
+            )
+        if "tsdata_" in url:
+            return (
+                "<table><tr><td>标准差</td><td>19.1%</td><td>20.0%</td><td>18.5%</td></tr>"
+                "<tr><td>夏普比率</td><td>0.12</td><td>0.45</td><td>0.68</td></tr>"
+                "<tr><td>年化跟踪误差</td><td>1.22%</td></tr></table>"
+            )
+        if "jbgk_" in url:
+            return (
+                "<table><tr><th>成立日期/规模</th>"
+                "<td>2022年11月29日 / 66.80亿元</td>"
+                "<th>基金经理</th><td>王五</td></tr></table>"
+            )
+        raise RuntimeError(f"unexpected url: {url}")
+
+    mother = {
+        "mother_code": "016452",
+        "fund_name": "南方纳斯达克100指数发起A",
+        "sibling_codes": ["016453"],
+        "sales_fee_by_code": {"016452": 0.0, "016453": 0.1},
+        "mgr_fee": 0.5,
+        "trust_fee": 0.15,
+        "launch_date": "—",
+        "track_diff": None,
+    }
+    updated = fetch_single_mother_metrics(mother, http_get=mock_http_get)
+    assert updated["launch_date"] == "2022-11-29"
+    assert seen
+    assert all(u.startswith("https://fundf10.eastmoney.com/") for u in seen)
+    assert any("jbgk_016452.html" in u for u in seen)
+    assert any("jjfl_016453.html" in u for u in seen)
+
+
+def test_refresh_all_metrics_writes_local_override_atomically(tmp_path: Path) -> None:
+    seen: list[str] = []
+
+    def mock_http_get(url: str) -> str:
+        seen.append(url)
         if "jjfl_016452" in url:
             return "<tr><th>管理费率</th><td>0.45%</td><th>托管费率</th><td>0.12%</td><th>销售服务费率</th><td>--</td></tr>"
         if "jjfl_016453" in url:
@@ -131,6 +185,8 @@ def test_refresh_all_metrics_writes_local_override_atomically(tmp_path: Path) ->
     assert summary["ok"] is True
     assert summary["count"] == 24
     assert (tmp_path / "fund_metrics.json").exists()
+    assert seen
+    assert all(u.startswith("https://fundf10.eastmoney.com/") for u in seen)
 
     # 仅本地覆盖生效，仓库默认 seed 不受影响
     local_store = load_metrics_store(data_dir=tmp_path)
@@ -144,6 +200,9 @@ def test_refresh_all_metrics_writes_local_override_atomically(tmp_path: Path) ->
     assert local_map["016452"]["sharpe_3y"] == 0.68
     assert local_map["016452"]["track_error"] == 1.22
     assert local_map["016452"]["scale_yi"] == 66.8
+    assert local_map["016452"]["launch_date"] == "2022-11-29"
+    assert local_map["016452"]["fund_age_display"] != "—"
+    assert "2022-11-29" in local_map["016452"]["fund_age_display"]
     assert local_map["016453"]["sales_fee"] == 0.18
     assert local_map["016453"]["total_fee"] == 0.75
 
